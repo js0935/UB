@@ -47,20 +47,26 @@ public sealed class ChanelListBean
 
 public sealed class ChannelItemResponse
 {
-    [JsonPropertyName("id")] public string Id { get; set; } = string.Empty;
+    [JsonPropertyName("id")] [JsonConverter(typeof(FlexibleStringConverter))] public string Id { get; set; } = string.Empty;
+    [JsonPropertyName("cid")] [JsonConverter(typeof(FlexibleStringConverter))] public string Cid { get; set; } = string.Empty;
+    [JsonPropertyName("lid")] [JsonConverter(typeof(FlexibleStringConverter))] public string Lid { get; set; } = string.Empty;
     [JsonPropertyName("name")] public string Name { get; set; } = string.Empty;
+    [JsonPropertyName("title")] public string Title { get; set; } = string.Empty;
     [JsonPropertyName("name_en")] public string NameEn { get; set; } = string.Empty;
+    [JsonPropertyName("logo")] public string Logo { get; set; } = string.Empty;
     [JsonPropertyName("channel")] public List<ChannelItemResponse> Channel { get; set; } = new();
-    [JsonPropertyName("return_code")] public string ReturnCode { get; set; } = string.Empty;
+    [JsonPropertyName("return_code")] [JsonConverter(typeof(FlexibleStringConverter))] public string ReturnCode { get; set; } = string.Empty;
     [JsonPropertyName("return_txt")] public string ReturnTxt { get; set; } = string.Empty;
-    [JsonPropertyName("return_type")] public int ReturnType { get; set; }
-    [JsonPropertyName("return_restartplay")] public int ReturnRestartPlay { get; set; }
-    [JsonPropertyName("return_restarttime")] public int ReturnRestartTime { get; set; }
+    [JsonPropertyName("return_type")] [JsonConverter(typeof(FlexibleIntConverter))] public int ReturnType { get; set; }
+    [JsonPropertyName("return_restartplay")] [JsonConverter(typeof(FlexibleIntConverter))] public int ReturnRestartPlay { get; set; }
+    [JsonPropertyName("return_restarttime")] [JsonConverter(typeof(FlexibleLongConverter))] public long ReturnRestartTime { get; set; }
     [JsonPropertyName("return_uri")] public string ReturnUri { get; set; } = string.Empty;
     [JsonPropertyName("return_fftoken")] public string ReturnFfToken { get; set; } = string.Empty;
     [JsonPropertyName("return_playtoken")] public string ReturnPlayToken { get; set; } = string.Empty;
     [JsonPropertyName("return_res")] public string ReturnRes { get; set; } = string.Empty;
-    [JsonPropertyName("isCollect")] public int IsCollect { get; set; }
+    [JsonPropertyName("isCollect")] [JsonConverter(typeof(FlexibleIntConverter))] public int IsCollect { get; set; }
+    [JsonPropertyName("res")] [JsonConverter(typeof(FlexibleIntConverter))] public int Res { get; set; }
+    [JsonPropertyName("play_count")] [JsonConverter(typeof(FlexibleIntConverter))] public int PlayCount { get; set; }
 
     [JsonIgnore] public long CacheUrlTime { get; set; }
     [JsonIgnore] public string PlayUrl { get; set; } = string.Empty;

@@ -25,6 +25,7 @@ public sealed class UpLiveApiClient : IDisposable
     public string LastRawLogin { get; private set; } = string.Empty;
     public string LastRawChannels { get; private set; } = string.Empty;
     public string LastErrorCode { get; private set; } = string.Empty;
+    public string LastDebug { get; private set; } = string.Empty;
 
     public void SetSession(string token, string tokenNewBase64, string ubCode)
     {
@@ -71,6 +72,7 @@ public sealed class UpLiveApiClient : IDisposable
     public async Task<ChanelListBean> GetChannelsAsync(int g = 0, CancellationToken ct = default)
     {
         Exception? last = null;
+        var errs = new List<string>();
         foreach (var baseUrl in UpLiveEndpoints.NewApiUrls.Concat(UpLiveEndpoints.LegacyApiUrls).Distinct())
         {
             var basePath = Combine(baseUrl, UpLiveEndpoints.ChannelListPath);
@@ -81,16 +83,24 @@ public sealed class UpLiveApiClient : IDisposable
                 using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
                 var raw = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
                 LastRawChannels = raw;
-                if (string.IsNullOrWhiteSpace(raw)) { last = new InvalidOperationException("empty-channel-response"); continue; }
+                if (string.IsNullOrWhiteSpace(raw)) { last = new InvalidOperationException("empty-channel-response"); errs.Add($"{baseUrl}:empty"); continue; }
+                if (LooksLikeBlockedHtml(raw))
+                {
+                    last = new InvalidOperationException($"blocked-html:{resp.StatusCode}:{baseUrl}");
+                    errs.Add($"{baseUrl}:blocked:{(int)resp.StatusCode}");
+                    continue;
+                }
                 var decrypted = TryDecrypt(raw);
                 var parsed = JsonSerializer.Deserialize<ChanelListBean>(decrypted, _json);
                 if (parsed?.ReturnLive?.Count > 0) return parsed;
                 if (parsed != null && (parsed.ReturnCode == "99" || parsed.ReturnCode == "0")) return parsed;
                 last = new InvalidOperationException($"channel-return-code:{parsed?.ReturnCode}:{parsed?.ReturnTxt}");
+                errs.Add($"{baseUrl}:code:{parsed?.ReturnCode}:{parsed?.ReturnTxt}");
             }
-            catch (Exception ex) { last = ex; }
+            catch (Exception ex) { last = ex; errs.Add($"{baseUrl}:ex:{ex.GetType().Name}"); }
         }
-        throw last ?? new InvalidOperationException("channel-failed");
+        LastDebug = string.Join(" || ", errs);
+        throw new InvalidOperationException($"channel-failed: {LastDebug}", last);
     }
 
     public async Task<ChannelItemResponse> GetPlayUrlAsync(string channelId, int re = 0, CancellationToken ct = default)
@@ -156,12 +166,29 @@ public sealed class UpLiveApiClient : IDisposable
         catch { return raw; }
     }
 
+    private static bool LooksLikeBlockedHtml(string raw)
+    {
+        var s = raw.TrimStart();
+        return s.StartsWith("<!DOCTYPE html", StringComparison.OrdinalIgnoreCase)
+            || s.StartsWith("<html", StringComparison.OrdinalIgnoreCase)
+            || raw.Contains("Website Access Blocked", StringComparison.OrdinalIgnoreCase)
+            || raw.Contains("Cloudflare", StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string Combine(string baseUrl, string path) => baseUrl.TrimEnd('/') + "/" + path.TrimStart('/');
 
     private static HttpClient CreateDefaultHttp()
     {
-        var handler = new HttpClientHandler { UseProxy = false };
-        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        var handler = new HttpClientHandler
+        {
+            UseProxy = false,
+            // Some upstream endpoints observed with invalid cert chains in this environment.
+            // MVP compatibility: accept certs; TODO: pin/allowlist.
+            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+        };
+        var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "okhttp/3.12.1");
+        return http;
     }
 
     public void Dispose() => _http.Dispose();
