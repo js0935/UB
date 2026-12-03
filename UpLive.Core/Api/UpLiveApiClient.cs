@@ -73,7 +73,8 @@ public sealed class UpLiveApiClient : IDisposable
         Exception? last = null;
         foreach (var baseUrl in UpLiveEndpoints.NewApiUrls.Concat(UpLiveEndpoints.LegacyApiUrls).Distinct())
         {
-            var url = Combine(baseUrl, UpLiveEndpoints.ChannelListPath) + (g > 0 ? $"?g={g}" : string.Empty);
+            var basePath = Combine(baseUrl, UpLiveEndpoints.ChannelListPath);
+            var url = g > 0 ? $"{basePath}?g={g}" : basePath;
             try
             {
                 using var req = BuildGet(url);
