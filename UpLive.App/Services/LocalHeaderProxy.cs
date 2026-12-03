@@ -88,41 +88,35 @@ public sealed class LocalHeaderProxy : IDisposable
 
                 using var resp = await http.SendAsync(msg, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false);
                 var status = (int)resp.StatusCode;
-                var reason = resp.ReasonPhrase ?? "OK";
-                var sb = new StringBuilder();
-                sb.Append($"HTTP/1.1 {status} {reason}\r\n");
-                if (resp.Content.Headers.ContentLength.HasValue)
-                    sb.Append($"Content-Length: {resp.Content.Headers.ContentLength.Value}\r\n");
+                var reason = SanitizeReason(resp.ReasonPhrase ?? "OK");
                 var contentType = resp.Content.Headers.ContentType?.ToString() ?? "application/octet-stream";
-                sb.Append($"Content-Type: {contentType}\r\n");
-                if (resp.Headers.Location != null)
-                {
-                    var loc = resp.Headers.Location.IsAbsoluteUri ? resp.Headers.Location.ToString() : new Uri(uri, resp.Headers.Location).ToString();
-                    sb.Append($"Location: {Wrap(loc)}\r\n");
-                }
-                sb.Append("Connection: close\r\n\r\n");
-                var headerBytes = Encoding.ASCII.GetBytes(sb.ToString());
-                await stream.WriteAsync(headerBytes).ConfigureAwait(false);
+                var mediaType = contentType.ToLowerInvariant();
+                var isM3u8 = mediaType.Contains("mpegurl") || mediaType.Contains("m3u8") || uri.AbsolutePath.Contains(".m3u8", StringComparison.OrdinalIgnoreCase);
+
+                byte[]? body = null;
                 if (method != "HEAD")
                 {
                     await using var respStream = await resp.Content.ReadAsStreamAsync().ConfigureAwait(false);
-                    var mediaType = contentType.ToLowerInvariant();
-                    if (mediaType.Contains("mpegurl") || mediaType.Contains("m3u8") || uri.AbsolutePath.Contains(".m3u8", StringComparison.OrdinalIgnoreCase))
+                    if (isM3u8)
                     {
                         using var ms = new MemoryStream();
                         await respStream.CopyToAsync(ms).ConfigureAwait(false);
                         var text = Encoding.UTF8.GetString(ms.ToArray());
                         text = RewriteM3u8(text, uri);
-                        var bytes = Encoding.UTF8.GetBytes(text);
-                        // we already wrote content-length maybe wrong; but for m3u8 small; better to re-send as no length? too late.
-                        // Simple: ignore original content-length mismatch by closing; VLC usually tolerant. We'll send bytes anyway.
-                        await stream.WriteAsync(bytes).ConfigureAwait(false);
+                        body = Encoding.UTF8.GetBytes(text);
                     }
                     else
                     {
+                        // Stream non-m3u8 directly; we'll send headers first with upstream content-length if present.
+                        await WriteHeadersAsync(stream, status, reason, contentType, resp, uri, resp.Content.Headers.ContentLength);
                         await respStream.CopyToAsync(stream).ConfigureAwait(false);
+                        return;
                     }
                 }
+
+                await WriteHeadersAsync(stream, status, reason, contentType, resp, uri, body?.LongLength);
+                if (body != null)
+                    await stream.WriteAsync(body).ConfigureAwait(false);
             }
             catch { }
         }
@@ -154,9 +148,33 @@ public sealed class LocalHeaderProxy : IDisposable
         return string.Join("\n", lines);
     }
 
+    private async Task WriteHeadersAsync(Stream stream, int status, string reason, string contentType, HttpResponseMessage resp, Uri originalUri, long? contentLength)
+    {
+        var sb = new StringBuilder();
+        sb.Append($"HTTP/1.1 {status} {reason}\r\n");
+        if (contentLength.HasValue) sb.Append($"Content-Length: {contentLength.Value}\r\n");
+        sb.Append($"Content-Type: {contentType}\r\n");
+        sb.Append("Accept-Ranges: bytes\r\n");
+        if (resp.Headers.Location != null)
+        {
+            var loc = resp.Headers.Location.IsAbsoluteUri ? resp.Headers.Location.ToString() : new Uri(originalUri, resp.Headers.Location).ToString();
+            sb.Append($"Location: {Wrap(loc)}\r\n");
+        }
+        sb.Append("Connection: close\r\n\r\n");
+        var headerBytes = Encoding.ASCII.GetBytes(sb.ToString());
+        await stream.WriteAsync(headerBytes).ConfigureAwait(false);
+    }
+
+    private static string SanitizeReason(string reason)
+    {
+        var chars = reason.Where(c => c >= 32 && c < 127 && c != '\r' && c != '\n').ToArray();
+        var s = new string(chars).Trim();
+        return string.IsNullOrWhiteSpace(s) ? "OK" : s;
+    }
+
     private static async Task WriteSimple(Stream stream, int code, string msg)
     {
-        var bytes = Encoding.ASCII.GetBytes($"HTTP/1.1 {code} {msg}\r\nContent-Length:0\r\nConnection: close\r\n\r\n");
+        var bytes = Encoding.ASCII.GetBytes($"HTTP/1.1 {code} {SanitizeReason(msg)}\r\nContent-Length:0\r\nConnection: close\r\n\r\n");
         await stream.WriteAsync(bytes);
     }
 
