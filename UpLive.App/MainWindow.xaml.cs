@@ -44,10 +44,9 @@ public partial class MainWindow : Window
                 if (_libVlc == null || _player == null) { _vm.Status = "Player not ready"; return; }
                 var media = new Media(_libVlc, url, FromType.FromLocation);
                 media.AddOption(":network-caching=1500");
-                // From BaseMainActivity.setHttpHeaders: fftoken/playtoken sent as HTTP headers.
-                // LibVLC has limited custom header support; include as options when present.
-                if (!string.IsNullOrWhiteSpace(_vm.CurrentFfToken))
-                    media.AddOption($":http-referrer={_vm.CurrentFfToken}"); // best-effort; real header support may need stream filter
+                // APK BaseMainActivity.setHttpHeaders: normal streams send User-Agent + fftoken + Authorization + playtoken + FLAVOR/VERSION/APPLICATION_ID/Trace_Id.
+                // LibVLC has limited arbitrary header support; UA is supported. Token headers may require local proxy for full compatibility.
+                media.AddOption(":http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/76.0.3809.132 Safari/537.37");
                 _player.Play(media);
                 media.Dispose();
             }
