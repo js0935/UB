@@ -44,6 +44,10 @@ public partial class MainWindow : Window
                 if (_libVlc == null || _player == null) { _vm.Status = "Player not ready"; return; }
                 var media = new Media(_libVlc, url, FromType.FromLocation);
                 media.AddOption(":network-caching=1500");
+                // From BaseMainActivity.setHttpHeaders: fftoken/playtoken sent as HTTP headers.
+                // LibVLC has limited custom header support; include as options when present.
+                if (!string.IsNullOrWhiteSpace(_vm.CurrentFfToken))
+                    media.AddOption($":http-referrer={_vm.CurrentFfToken}"); // best-effort; real header support may need stream filter
                 _player.Play(media);
                 media.Dispose();
             }

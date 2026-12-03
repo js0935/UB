@@ -9,6 +9,7 @@
     <Grid Margin="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
@@ -16,10 +17,23 @@
             <Button Content="Login" Command="{Binding LoginCommand}" Padding="12,6" Margin="0,0,8,0"/>
             <Button Content="Load Channels" Command="{Binding LoadChannelsCommand}" Padding="12,6" Margin="0,0,8,0"/>
             <Button Content="Play Selected" Command="{Binding PlayCommand}" Padding="12,6" Margin="0,0,8,0"/>
+            <Button Content="Save Settings" Command="{Binding SaveSettingsCommand}" Padding="12,6" Margin="0,0,8,0"/>
             <TextBlock Text="{Binding Status}" VerticalAlignment="Center" TextWrapping="Wrap"/>
         </StackPanel>
+        <Expander Grid.Row="1" Header="Identity / Debug" IsExpanded="False" Margin="0,0,0,8" Foreground="#EEE">
+            <UniformGrid Columns="4" Margin="0,6,0,0">
+                <StackPanel Margin="0,0,8,4"><TextBlock Text="MAC"/><TextBox Text="{Binding Mac, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                <StackPanel Margin="0,0,8,4"><TextBlock Text="UBCode"/><TextBox Text="{Binding UbCode, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                <StackPanel Margin="0,0,8,4"><TextBlock Text="Brand"/><TextBox Text="{Binding Brand, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                <StackPanel Margin="0,0,8,4"><TextBlock Text="Model"/><TextBox Text="{Binding Model, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                <StackPanel Margin="0,0,8,4"><TextBlock Text="Model2"/><TextBox Text="{Binding Model2, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                <StackPanel Margin="0,0,8,4"><TextBlock Text="ChipId"/><TextBox Text="{Binding ChipId, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                <StackPanel Margin="0,0,8,4"><TextBlock Text="DeviceVDate"/><TextBox Text="{Binding DeviceVDate, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+                <StackPanel Margin="0,0,8,4"><TextBlock Text="Filter"/><TextBox Text="{Binding ChannelFilter, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
+            </UniformGrid>
+        </Expander>
 
-        <Grid Grid.Row="1">
+        <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="280"/>
                 <ColumnDefinition Width="320"/>
@@ -41,6 +55,6 @@
             </DockPanel>
         </Grid>
 
-        <TextBox Grid.Row="2" Margin="0,8,0,0" Text="{Binding PlayUrl}" IsReadOnly="True" Background="#1A1A1A" Foreground="#AAA"/>
+        <TextBox Grid.Row="3" Margin="0,8,0,0" Text="{Binding PlayUrl}" IsReadOnly="True" Background="#1A1A1A" Foreground="#AAA"/>
     </Grid>
 </Window>

@@ -15,16 +15,34 @@ public sealed class MainViewModel : ViewModelBase
     private ChannelItemResponse? _selectedCategory;
     private ChannelItemResponse? _selectedChannel;
     private string _playUrl = "";
+    private string _currentFfToken = "";
+    private string _currentPlayToken = "";
+    private string _mac;
+    private string _ubCode;
+    private string _brand;
+    private string _model;
+    private string _model2;
+    private string _chipId;
+    private string _deviceVDate;
+    private string _channelFilter = "";
 
     public MainViewModel()
     {
         _settings = AppSettings.Load();
-        _api = new UpLiveApiClient(_settings.Identity);
+        _mac = _settings.Identity.Mac;
+        _ubCode = _settings.UbCode;
+        _brand = _settings.Identity.Brand;
+        _model = _settings.Identity.Model;
+        _model2 = _settings.Identity.Model2;
+        _chipId = _settings.Identity.ChipId;
+        _deviceVDate = _settings.Identity.DeviceVDate;
+        _api = new UpLiveApiClient(BuildIdentity());
         _api.SetSession(_settings.LastToken, _settings.LastTokenNewBase64, _settings.UbCode);
 
         LoginCommand = new RelayCommand(async _ => await LoginAsync());
         LoadChannelsCommand = new RelayCommand(async _ => await LoadChannelsAsync());
         PlayCommand = new RelayCommand(async _ => await PlaySelectedAsync(), _ => SelectedChannel != null);
+        SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
     }
 
     public ObservableCollection<ChannelItemResponse> Categories { get; } = new();
@@ -33,6 +51,16 @@ public sealed class MainViewModel : ViewModelBase
     public string Status { get => _status; set => Set(ref _status, value); }
     public string LoginCode { get => _loginCode; set => Set(ref _loginCode, value); }
     public string PlayUrl { get => _playUrl; set => Set(ref _playUrl, value); }
+    public string CurrentFfToken { get => _currentFfToken; set => Set(ref _currentFfToken, value); }
+    public string CurrentPlayToken { get => _currentPlayToken; set => Set(ref _currentPlayToken, value); }
+    public string Mac { get => _mac; set => Set(ref _mac, value); }
+    public string UbCode { get => _ubCode; set => Set(ref _ubCode, value); }
+    public string Brand { get => _brand; set => Set(ref _brand, value); }
+    public string Model { get => _model; set => Set(ref _model, value); }
+    public string Model2 { get => _model2; set => Set(ref _model2, value); }
+    public string ChipId { get => _chipId; set => Set(ref _chipId, value); }
+    public string DeviceVDate { get => _deviceVDate; set => Set(ref _deviceVDate, value); }
+    public string ChannelFilter { get => _channelFilter; set { if (Set(ref _channelFilter, value)) ApplyChannelFilter(); } }
 
     public ChannelItemResponse? SelectedCategory
     {
@@ -41,11 +69,21 @@ public sealed class MainViewModel : ViewModelBase
         {
             if (Set(ref _selectedCategory, value))
             {
-                Channels.Clear();
-                if (value?.Channel != null)
-                    foreach (var c in value.Channel) Channels.Add(c);
+                _allChannels.Clear();
+                if (value?.Channel != null) _allChannels.AddRange(value.Channel);
+                ApplyChannelFilter();
             }
         }
+    }
+
+    private void ApplyChannelFilter()
+    {
+        Channels.Clear();
+        var f = (ChannelFilter ?? string.Empty).Trim();
+        IEnumerable<ChannelItemResponse> src = _allChannels;
+        if (!string.IsNullOrWhiteSpace(f))
+            src = src.Where(c => (c.Name?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false) || (c.NameEn?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false) || (c.Id?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false));
+        foreach (var c in src) Channels.Add(c);
     }
 
     public ChannelItemResponse? SelectedChannel
@@ -57,13 +95,49 @@ public sealed class MainViewModel : ViewModelBase
     public RelayCommand LoginCommand { get; }
     public RelayCommand LoadChannelsCommand { get; }
     public RelayCommand PlayCommand { get; }
+    public RelayCommand SaveSettingsCommand { get; }
+
+    private readonly List<ChannelItemResponse> _allChannels = new();
 
     public event Action<string>? PlayRequested;
+
+    private UpLive.Core.Identity.DeviceIdentity BuildIdentity()
+    {
+        var baseId = _settings.Identity ?? new UpLive.Core.Identity.DeviceIdentity();
+        return new UpLive.Core.Identity.DeviceIdentity
+        {
+            Brand = Brand ?? baseId.Brand,
+            Model = Model ?? baseId.Model,
+            Model2 = Model2 ?? baseId.Model2,
+            DeviceFlag = baseId.DeviceFlag,
+            Mac = Mac ?? baseId.Mac,
+            UbCode = UbCode ?? baseId.UbCode,
+            ChipId = ChipId ?? baseId.ChipId,
+            SunXiInfo = baseId.SunXiInfo,
+            DeviceVDate = DeviceVDate ?? baseId.DeviceVDate,
+            CpuApi = baseId.CpuApi,
+            CpuApi2 = baseId.CpuApi2,
+            AppLanguage = baseId.AppLanguage,
+            Flavor = baseId.Flavor,
+            VersionName = baseId.VersionName,
+            ApplicationId = baseId.ApplicationId,
+        };
+    }
+
+    private void SaveSettings()
+    {
+        _settings.Identity = BuildIdentity();
+        _settings.UbCode = UbCode ?? "00000000";
+        _settings.Save();
+        _api.SetSession(_settings.LastToken, _settings.LastTokenNewBase64, _settings.UbCode);
+        Status = $"Settings saved: {_settings.PathForDisplay()}";
+    }
 
     private async Task LoginAsync()
     {
         try
         {
+            SaveSettings();
             Status = "Logging in...";
             var res = await _api.LoginAsync();
             LoginCode = res.ReturnCode ?? "";
@@ -119,6 +193,8 @@ public sealed class MainViewModel : ViewModelBase
             var res = await _api.GetPlayUrlAsync(SelectedChannel.Id, 0);
             var url = res.ReturnUri;
             if (string.IsNullOrWhiteSpace(url)) { Status = $"No play URL: {res.ReturnCode} {res.ReturnTxt}"; return; }
+            CurrentFfToken = res.ReturnFfToken ?? string.Empty;
+            CurrentPlayToken = res.ReturnPlayToken ?? string.Empty;
             PlayUrl = url;
             Status = $"Playing: {SelectedChannel.Name}";
             PlayRequested?.Invoke(url);

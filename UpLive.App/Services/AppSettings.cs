@@ -35,4 +35,6 @@ public sealed class AppSettings
         Directory.CreateDirectory(dir);
         File.WriteAllText(PathOnDisk, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
     }
+
+    public string PathForDisplay() => PathOnDisk;
 }
