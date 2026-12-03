@@ -205,5 +205,21 @@ public sealed class MainViewModel : ViewModelBase
         }
     }
 
+    public Dictionary<string, string> GetPlaybackHeaders()
+    {
+        var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/76.0.3809.132 Safari/537.37",
+            ["FLAVOR"] = _settings.Identity.Flavor,
+            ["VERSION_NAME"] = _settings.Identity.VersionName,
+            ["APPLICATION_ID"] = _settings.Identity.ApplicationId,
+            ["Trace_Id"] = Guid.NewGuid().ToString(),
+        };
+        if (!string.IsNullOrWhiteSpace(_settings.LastTokenNewBase64)) headers["Authorization"] = _settings.LastTokenNewBase64;
+        if (!string.IsNullOrWhiteSpace(CurrentFfToken)) headers["fftoken"] = CurrentFfToken;
+        if (!string.IsNullOrWhiteSpace(CurrentPlayToken)) headers["playtoken"] = CurrentPlayToken;
+        return headers;
+    }
+
     public void Dispose() => _api.Dispose();
 }

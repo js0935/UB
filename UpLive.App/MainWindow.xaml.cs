@@ -1,5 +1,6 @@
 ﻿using System.Windows;
 using LibVLCSharp.Shared;
+using UpLive.App.Services;
 using UpLive.App.ViewModels;
 
 namespace UpLive.App;
@@ -9,6 +10,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel _vm;
     private LibVLC? _libVlc;
     private MediaPlayer? _player;
+    private LocalHeaderProxy? _proxy;
 
     public MainWindow()
     {
@@ -28,6 +30,8 @@ public partial class MainWindow : Window
             _libVlc = new LibVLC(enableDebugLogs: false);
             _player = new MediaPlayer(_libVlc);
             VideoView.MediaPlayer = _player;
+            _proxy = new LocalHeaderProxy(() => _vm.GetPlaybackHeaders());
+            _vm.Status += $" | proxy:{_proxy.Port}";
         }
         catch (Exception ex)
         {
@@ -42,11 +46,11 @@ public partial class MainWindow : Window
             try
             {
                 if (_libVlc == null || _player == null) { _vm.Status = "Player not ready"; return; }
-                var media = new Media(_libVlc, url, FromType.FromLocation);
+                var playUrl = url;
+                if (_proxy != null && Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme.Equals("http", StringComparison.OrdinalIgnoreCase))
+                    playUrl = _proxy.Wrap(url);
+                var media = new Media(_libVlc, playUrl, FromType.FromLocation);
                 media.AddOption(":network-caching=1500");
-                // APK BaseMainActivity.setHttpHeaders: normal streams send User-Agent + fftoken + Authorization + playtoken + FLAVOR/VERSION/APPLICATION_ID/Trace_Id.
-                // LibVLC has limited arbitrary header support; UA is supported. Token headers may require local proxy for full compatibility.
-                media.AddOption(":http-user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/76.0.3809.132 Safari/537.37");
                 _player.Play(media);
                 media.Dispose();
             }
@@ -62,5 +66,6 @@ public partial class MainWindow : Window
         try { _player?.Stop(); } catch { }
         _player?.Dispose(); _player = null;
         _libVlc?.Dispose(); _libVlc = null;
+        _proxy?.Dispose(); _proxy = null;
     }
 }
