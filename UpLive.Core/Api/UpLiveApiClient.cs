@@ -1,0 +1,167 @@
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using UpLive.Core.Crypto;
+using UpLive.Core.Identity;
+using UpLive.Core.Models;
+
+namespace UpLive.Core.Api;
+
+public sealed class UpLiveApiClient : IDisposable
+{
+    private readonly HttpClient _http;
+    private readonly DeviceIdentity _identity;
+    private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web);
+    private string _token = string.Empty;
+    private string _tokenNewBase64 = string.Empty;
+    private string _ubCode = "00000000";
+
+    public UpLiveApiClient(DeviceIdentity identity, HttpClient? httpClient = null)
+    {
+        _identity = identity;
+        _http = httpClient ?? CreateDefaultHttp();
+    }
+
+    public string LastRawLogin { get; private set; } = string.Empty;
+    public string LastRawChannels { get; private set; } = string.Empty;
+    public string LastErrorCode { get; private set; } = string.Empty;
+
+    public void SetSession(string token, string tokenNewBase64, string ubCode)
+    {
+        _token = token ?? string.Empty;
+        _tokenNewBase64 = tokenNewBase64 ?? string.Empty;
+        _ubCode = string.IsNullOrWhiteSpace(ubCode) ? "00000000" : ubCode;
+    }
+
+    public async Task<LoginInfoBeanNew> LoginAsync(CancellationToken ct = default)
+    {
+        Exception? last = null;
+        foreach (var baseUrl in UpLiveEndpoints.NewApiUrls.Concat(UpLiveEndpoints.LegacyApiUrls).Distinct())
+        {
+            var url = Combine(baseUrl, UpLiveEndpoints.LoginPath);
+            try
+            {
+                var actionJson = JsonSerializer.Serialize(new LoginAction(), _json);
+                var body = LiveAesUtils.EncryptToBase64(actionJson, LiveAesUtils.SignSalt);
+                using var req = BuildPost(url, body);
+                using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+                var raw = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                LastRawLogin = raw;
+                if (string.IsNullOrWhiteSpace(raw)) { last = new InvalidOperationException("empty-login-response"); continue; }
+                var decrypted = LiveAesUtils.DecryptFromBase64(raw, LiveAesUtils.SignSalt);
+                if (string.IsNullOrWhiteSpace(decrypted)) { last = new InvalidOperationException("empty-login-decrypt"); continue; }
+                var parsed = JsonSerializer.Deserialize<LoginInfoBeanNew>(decrypted, _json);
+                if (parsed == null) { last = new InvalidOperationException("null-login"); continue; }
+                LastErrorCode = parsed.ReturnCode ?? string.Empty;
+                // HeadCode.SUCCEED_CODE == "99" (decompiled com.liveplayer.baselib.api.HeadCode)
+                if (parsed.ReturnCode == "99" || parsed.ReturnCode == "0")
+                {
+                    _tokenNewBase64 = LiveAesUtils.EncryptToBase64(parsed.Token ?? string.Empty, LiveAesUtils.SignSalt);
+                    var cfgToken = parsed.Config?.ReturnToken;
+                    if (!string.IsNullOrEmpty(cfgToken)) _token = cfgToken;
+                    return parsed;
+                }
+                last = new InvalidOperationException($"login-return-code:{parsed.ReturnCode}:{parsed.ReturnTxt}");
+            }
+            catch (Exception ex) { last = ex; }
+        }
+        throw last ?? new InvalidOperationException("login-failed");
+    }
+
+    public async Task<ChanelListBean> GetChannelsAsync(int g = 0, CancellationToken ct = default)
+    {
+        Exception? last = null;
+        foreach (var baseUrl in UpLiveEndpoints.NewApiUrls.Concat(UpLiveEndpoints.LegacyApiUrls).Distinct())
+        {
+            var url = Combine(baseUrl, UpLiveEndpoints.ChannelListPath) + (g > 0 ? $"?g={g}" : string.Empty);
+            try
+            {
+                using var req = BuildGet(url);
+                using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+                var raw = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                LastRawChannels = raw;
+                if (string.IsNullOrWhiteSpace(raw)) { last = new InvalidOperationException("empty-channel-response"); continue; }
+                var decrypted = TryDecrypt(raw);
+                var parsed = JsonSerializer.Deserialize<ChanelListBean>(decrypted, _json);
+                if (parsed?.ReturnLive?.Count > 0) return parsed;
+                if (parsed != null && (parsed.ReturnCode == "99" || parsed.ReturnCode == "0")) return parsed;
+                last = new InvalidOperationException($"channel-return-code:{parsed?.ReturnCode}:{parsed?.ReturnTxt}");
+            }
+            catch (Exception ex) { last = ex; }
+        }
+        throw last ?? new InvalidOperationException("channel-failed");
+    }
+
+    public async Task<ChannelItemResponse> GetPlayUrlAsync(string channelId, int re = 0, CancellationToken ct = default)
+    {
+        Exception? last = null;
+        foreach (var baseUrl in UpLiveEndpoints.NewApiUrls.Distinct())
+        {
+            var url = Combine(baseUrl, UpLiveEndpoints.PlayUrlPath);
+            try
+            {
+                var action = new ChannelPlayUrlAction(channelId, re);
+                var payload = LiveAesUtils.EncryptToBase64(JsonSerializer.Serialize(action, _json), LiveAesUtils.SignSalt);
+                using var req = BuildPost(url, payload);
+                using var resp = await _http.SendAsync(req, ct).ConfigureAwait(false);
+                var raw = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                if (string.IsNullOrWhiteSpace(raw)) { last = new InvalidOperationException("empty-play-response"); continue; }
+                var decrypted = TryDecrypt(raw);
+                var parsed = JsonSerializer.Deserialize<ChannelItemResponse>(decrypted, _json);
+                if (parsed != null && !string.IsNullOrWhiteSpace(parsed.ReturnUri))
+                {
+                    parsed.CacheUrlTime = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                    return parsed;
+                }
+                last = new InvalidOperationException($"play-failed:{parsed?.ReturnCode}:{parsed?.ReturnTxt}");
+            }
+            catch (Exception ex) { last = ex; }
+        }
+        throw last ?? new InvalidOperationException("play-url-failed");
+    }
+
+    private HttpRequestMessage BuildGet(string url)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Get, url);
+        AddHeaders(req);
+        return req;
+    }
+
+    private HttpRequestMessage BuildPost(string url, string body)
+    {
+        var req = new HttpRequestMessage(HttpMethod.Post, url);
+        AddHeaders(req);
+        req.Content = new StringContent(body, Encoding.UTF8);
+        req.Content.Headers.ContentType = MediaTypeHeaderValue.Parse("application/json; charset=utf-8");
+        return req;
+    }
+
+    private void AddHeaders(HttpRequestMessage req)
+    {
+        var deviceInfo = DeviceIdentityFactory.BuildEncryptedDeviceInfo(_identity, _token, _ubCode);
+        req.Headers.TryAddWithoutValidation("device_info", deviceInfo);
+        if (!string.IsNullOrEmpty(_tokenNewBase64))
+            req.Headers.TryAddWithoutValidation("Authorization", _tokenNewBase64);
+        req.Headers.TryAddWithoutValidation("FLAVOR", _identity.Flavor);
+        req.Headers.TryAddWithoutValidation("VERSION_NAME", _identity.VersionName);
+        req.Headers.TryAddWithoutValidation("APPLICATION_ID", _identity.ApplicationId);
+        req.Headers.TryAddWithoutValidation("Trace_Id", Guid.NewGuid().ToString());
+        req.Headers.TryAddWithoutValidation("IP_API_ENABLE", "1");
+    }
+
+    private static string TryDecrypt(string raw)
+    {
+        try { return LiveAesUtils.DecryptFromBase64(raw, LiveAesUtils.SignSalt); }
+        catch { return raw; }
+    }
+
+    private static string Combine(string baseUrl, string path) => baseUrl.TrimEnd('/') + "/" + path.TrimStart('/');
+
+    private static HttpClient CreateDefaultHttp()
+    {
+        var handler = new HttpClientHandler { UseProxy = false };
+        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
+    }
+
+    public void Dispose() => _http.Dispose();
+}
