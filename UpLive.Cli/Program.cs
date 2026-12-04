@@ -77,8 +77,9 @@ try
                 code = ch.ReturnCode,
                 categories = ch.ReturnLive.Count,
                 channels = ch.ReturnLive.Sum(x => x.Channel.Count),
-                names = ch.ReturnLive.Take(10).Select(x => x.Name).ToArray(),
-                sample = ch.ReturnLive.SelectMany(x => x.Channel).Take(12).Select(c => new { c.Id, c.Name }).ToArray()
+                names = ch.ReturnLive.Select(x => x.DisplayName).ToArray(),
+                sample = ch.ReturnLive.SelectMany(x => x.Channel).Take(12).Select(c => new { c.Id, c.DisplayName }).ToArray(),
+                all = ch.ReturnLive.SelectMany(x => x.Channel).Select(c => c.DisplayName).ToArray()
             }, json));
             return 0;
         }
