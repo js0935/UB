@@ -9,7 +9,7 @@ using UpLive.Core.Services;
 
 static int Usage()
 {
-    Console.WriteLine("UpLive.Cli <login|channels|play|selftest|smoke|smokeall|dump> [channelId] [--mac ...] [--ubcode ...] [--brand ...] [--model ...] [--model2 ...] [--chipid ...] [--devicevdate ...] [--limit N] [--max N]");
+    Console.WriteLine("UpLive.Cli <login|channels|play|selftest|smoke|smokeall|dump|hosts> [channelId] [--mac ...] [--ubcode ...] [--brand ...] [--model ...] [--model2 ...] [--chipid ...] [--devicevdate ...] [--limit N] [--max N]");
     return 2;
 }
 
@@ -163,7 +163,12 @@ try
             if (!string.IsNullOrWhiteSpace(play.ReturnFfToken)) headers["fftoken"] = play.ReturnFfToken;
             if (!string.IsNullOrWhiteSpace(play.ReturnPlayToken)) headers["playtoken"] = play.ReturnPlayToken;
 
-            using var proxy = new LocalHeaderProxy(() => headers);
+            using var proxy = new LocalHeaderProxy(() => headers, uri =>
+            {
+                var playHost = Uri.TryCreate(play.ReturnUri, UriKind.Absolute, out var pu) ? pu.Host : "";
+                return string.Equals(uri.Host, playHost, StringComparison.OrdinalIgnoreCase) ||
+                       LocalHeaderProxy.IsKnownSensitiveHost(uri.Host);
+            });
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
             var steps = new List<object>();
@@ -210,6 +215,44 @@ try
                 steps
             }, json));
             return ok ? 0 : 1;
+        }
+        case "hosts":
+        {
+            var perCategory = int.TryParse(Get("--limit"), out var lim) ? lim : 4;
+            var maxTotal = int.TryParse(Get("--max"), out var max) ? max : 100;
+            var login = await LoginAndSetSessionAsync();
+            if (login.ReturnCode is not ("99" or "0"))
+            {
+                Console.WriteLine(JsonSerializer.Serialize(new { login.ReturnCode, login.ReturnTxt, meaning = UpLiveErrorCodes.Describe(login.ReturnCode) }, json));
+                return 1;
+            }
+            var list = await api.GetChannelsAsync();
+            var sample = new List<ChannelItemResponse>();
+            foreach (var cat in list.ReturnLive)
+            {
+                foreach (var c in cat.Channel.Take(perCategory)) sample.Add(c);
+                if (sample.Count >= maxTotal) break;
+            }
+            sample = sample.Take(maxTotal).ToList();
+
+            var rows = new List<HostRow>();
+            foreach (var channel in sample)
+            {
+                try
+                {
+                    var p = await api.GetPlayUrlAsync(channel.Id, 0);
+                    var ok = Uri.TryCreate(p.ReturnUri, UriKind.Absolute, out var u);
+                    rows.Add(new HostRow(channel.Id, channel.DisplayName, ok ? u!.Host : "", ok ? u!.Scheme : "", p.ReturnType, !string.IsNullOrEmpty(p.ReturnFfToken), !string.IsNullOrEmpty(p.ReturnPlayToken), null));
+                }
+                catch (Exception ex)
+                {
+                    rows.Add(new HostRow(channel.Id, channel.DisplayName, "", "", -1, false, false, ex.Message));
+                }
+            }
+
+            var groups = rows.GroupBy(r => r.Host).Select(g => new { host = g.Key, count = g.Count() }).OrderByDescending(g => g.count).ToArray();
+            Console.WriteLine(JsonSerializer.Serialize(new { tested = rows.Count, hosts = groups, rows }, json));
+            return 0;
         }
         case "dump":
         {
@@ -285,13 +328,15 @@ try
             };
             var currentFf = "";
             var currentPlay = "";
+            var currentHost = "";
             using var proxy = new LocalHeaderProxy(() =>
             {
                 var h = new Dictionary<string, string>(baseHeaders, StringComparer.OrdinalIgnoreCase);
                 if (!string.IsNullOrEmpty(currentFf)) h["fftoken"] = currentFf;
                 if (!string.IsNullOrEmpty(currentPlay)) h["playtoken"] = currentPlay;
                 return h;
-            });
+            }, uri => string.Equals(uri.Host, currentHost, StringComparison.OrdinalIgnoreCase) ||
+                      LocalHeaderProxy.IsKnownSensitiveHost(uri.Host));
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
 
             var sample = new List<(string Category, ChannelItemResponse Channel)>();
@@ -320,6 +365,7 @@ try
                     {
                         currentFf = p.ReturnFfToken ?? "";
                         currentPlay = p.ReturnPlayToken ?? "";
+                        currentHost = Uri.TryCreate(p.ReturnUri, UriKind.Absolute, out var pu) ? pu.Host : "";
                         var pr = await ProbeAsync(http, proxy, p.ReturnUri);
                         ok = pr.Ok;
                         detail = $"{pr.Detail} type={p.ReturnType}";
@@ -422,3 +468,5 @@ internal sealed record FetchResult(int Status, string ContentType, byte[] Body, 
 internal sealed record ProbeResult(bool Ok, string Detail);
 
 internal sealed record ProbeRow(string Category, string Id, string Name, bool Ok, string Detail);
+
+internal sealed record HostRow(string Id, string Name, string Host, string Scheme, int Type, bool HasFf, bool HasPlay, string? Error);

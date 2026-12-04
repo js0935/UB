@@ -30,7 +30,6 @@
                 <StackPanel Margin="0,0,8,4"><TextBlock Text="Model2"/><TextBox Text="{Binding Model2, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
                 <StackPanel Margin="0,0,8,4"><TextBlock Text="ChipId"/><TextBox Text="{Binding ChipId, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
                 <StackPanel Margin="0,0,8,4"><TextBlock Text="DeviceVDate"/><TextBox Text="{Binding DeviceVDate, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
-                <StackPanel Margin="0,0,8,4"><TextBlock Text="Filter"/><TextBox Text="{Binding ChannelFilter, UpdateSourceTrigger=PropertyChanged}"/></StackPanel>
             </UniformGrid>
         </Expander>
 
@@ -47,6 +46,9 @@
             </DockPanel>
             <DockPanel Grid.Column="1" Margin="0,0,8,0">
                 <TextBlock DockPanel.Dock="Top" Text="Channels" FontWeight="Bold" Margin="0,0,0,4"/>
+                <TextBox DockPanel.Dock="Top" Margin="0,0,0,4" ToolTip="Filter by name or id"
+                         Text="{Binding ChannelFilter, UpdateSourceTrigger=PropertyChanged}"
+                         Background="#1A1A1A" Foreground="#EEE"/>
                 <ListBox ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}" DisplayMemberPath="DisplayName"
                          Background="#1A1A1A" Foreground="#EEE"/>
             </DockPanel>

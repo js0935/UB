@@ -35,6 +35,8 @@ LibVLC cannot set arbitrary HTTP headers, so the app routes media through
 - rewrites m3u8 segment/key/variant URIs to stay on the proxy
 - follows redirects internally, resolves relative URIs against the final URL
 - passes binary bodies through with `Range` / `Content-Range`
+- sends `Authorization`/`fftoken`/`playtoken` only to the current play host or known
+  UPLive/CDN domains; other hosts get only generic headers
 
 ## Run
 ```powershell
@@ -50,6 +52,7 @@ cd D:\UPLive\UpLive.Win
 .\build.ps1 smoke 333
 .\build.ps1 cli smokeall --limit 4 --max 100
 .\build.ps1 cli dump 333
+.\build.ps1 cli hosts --limit 4 --max 100
 
 # headless playback verification (writes VLC events to a log)
 .\build.ps1 autoplay 333

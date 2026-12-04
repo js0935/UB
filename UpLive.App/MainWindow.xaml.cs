@@ -43,7 +43,7 @@ public partial class MainWindow : Window
             _libVlc = new LibVLC(enableDebugLogs: false);
             _player = new MediaPlayer(_libVlc);
             VideoView.MediaPlayer = _player;
-            _proxy = new LocalHeaderProxy(() => _vm.GetPlaybackHeaders());
+            _proxy = new LocalHeaderProxy(() => _vm.GetPlaybackHeaders(), uri => _vm.IsSensitivePlaybackHost(uri));
             _vm.Status += $" | proxy:{_proxy.Port}";
             var wa = SystemParameters.WorkArea;
             Log($"window dpiScale={System.Windows.Media.VisualTreeHelper.GetDpi(this).DpiScaleX:0.##} workArea={wa.Width:0}x{wa.Height:0} size={Width:0}x{Height:0}");
