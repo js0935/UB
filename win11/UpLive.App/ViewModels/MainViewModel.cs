@@ -102,6 +102,11 @@ public sealed class MainViewModel : ViewModelBase
 
     public event Action<string>? PlayRequested;
 
+    /// <summary>Optional diagnostic sink (used by --autoplay logging).</summary>
+    public Action<string>? Trace { get; set; }
+
+    private void T(string message) => Trace?.Invoke(message);
+
     private UpLive.Core.Identity.DeviceIdentity BuildIdentity()
     {
         var baseId = _settings.Identity ?? new UpLive.Core.Identity.DeviceIdentity();
@@ -138,10 +143,12 @@ public sealed class MainViewModel : ViewModelBase
     {
         try
         {
+            T("login:start");
             SaveSettings();
             Status = "Logging in...";
             var res = await _api.LoginAsync();
             LoginCode = res.ReturnCode ?? "";
+            T($"login:code={res.ReturnCode}");
             var token = res.Config?.ReturnToken ?? "";
             var tokenNew = LiveAesToken(res.Token);
             _settings.LastToken = token;
@@ -155,6 +162,7 @@ public sealed class MainViewModel : ViewModelBase
         catch (Exception ex)
         {
             Status = $"Login failed: {ex.Message}";
+            T($"login:error {ex.Message}");
         }
     }
 
@@ -168,6 +176,7 @@ public sealed class MainViewModel : ViewModelBase
     {
         try
         {
+            T("channels:start");
             Status = "Loading channels...";
             var list = await _api.GetChannelsAsync();
             Categories.Clear();
@@ -178,10 +187,12 @@ public sealed class MainViewModel : ViewModelBase
             }
             if (Categories.Count > 0) SelectedCategory = Categories[0];
             Status = $"Loaded {Categories.Count} categories";
+            T($"channels:done categories={Categories.Count}");
         }
         catch (Exception ex)
         {
             Status = $"Channel load failed: {ex.Message}";
+            T($"channels:error {ex.Message}");
         }
     }
 
@@ -190,8 +201,10 @@ public sealed class MainViewModel : ViewModelBase
         if (SelectedChannel == null) return;
         try
         {
+            T($"play:start id={SelectedChannel.Id}");
             Status = $"Getting play URL for {SelectedChannel.DisplayName}...";
             var res = await _api.GetPlayUrlAsync(SelectedChannel.Id, 0);
+            T($"play:code={res.ReturnCode} type={res.ReturnType}");
             var url = res.ReturnUri;
             if (string.IsNullOrWhiteSpace(url)) { Status = $"No play URL: {res.ReturnCode} {UpLiveErrorCodes.Describe(res.ReturnCode)}"; return; }
             PlayUrl = url;
@@ -204,11 +217,13 @@ public sealed class MainViewModel : ViewModelBase
             CurrentFfToken = res.ReturnFfToken ?? string.Empty;
             CurrentPlayToken = res.ReturnPlayToken ?? string.Empty;
             Status = $"Playing: {SelectedChannel.DisplayName}";
+            T($"play:url={url}");
             PlayRequested?.Invoke(url);
         }
         catch (Exception ex)
         {
             Status = $"Play failed: {ex.Message}";
+            T($"play:error {ex.Message}");
         }
     }
 
@@ -231,17 +246,21 @@ public sealed class MainViewModel : ViewModelBase
     /// <summary>Headless/self-test flow: login, load channels, select the id, and play it.</summary>
     public async Task<bool> AutoPlayAsync(string channelId)
     {
+        T($"autoplay:begin id={channelId}");
         await LoginAsync();
+        T($"autoplay:login code={LoginCode}");
         if (LoginCode is not ("99" or "0")) return false;
         var channel = Categories.SelectMany(c => c.Channel)
             .FirstOrDefault(c => string.Equals(c.Id, channelId, StringComparison.OrdinalIgnoreCase));
         if (channel == null)
         {
             Status = $"Channel {channelId} not found";
+            T("autoplay:channel-not-found");
             return false;
         }
         SelectedCategory = Categories.FirstOrDefault(c => c.Channel.Contains(channel)) ?? SelectedCategory;
         SelectedChannel = channel;
+        T($"autoplay:selected {channel.DisplayName}");
         await PlaySelectedAsync();
         return !string.IsNullOrWhiteSpace(PlayUrl);
     }

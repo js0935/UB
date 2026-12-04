@@ -57,6 +57,9 @@ cd D:\UPLive\UpLive.Win
 
 # headless playback verification (writes VLC events to a log)
 .\build.ps1 autoplay 333
+
+# release build (win-x64 only, ~107 MB)
+.\build.ps1 publish
 ```
 
 `--autoplay <channelId> [--log <path>]` logs buffering/playing/vout/time so playback

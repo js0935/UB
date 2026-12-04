@@ -52,6 +52,7 @@ public partial class MainWindow : Window
             if (autoplayChannel != null)
             {
                 Log($"autoplay start channel={autoplayChannel} proxy={_proxy.Port}");
+                _vm.Trace = Log;
                 _ = Dispatcher.InvokeAsync(async () =>
                 {
                     var ok = await _vm.AutoPlayAsync(autoplayChannel);
