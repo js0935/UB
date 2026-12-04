@@ -125,6 +125,46 @@ public sealed class LocalHeaderProxyTests
         Assert.Equal("bytes=0-3", server.LastRequestHeaders["Range"]);
     }
 
+    [Fact]
+    public void KnownSensitiveHost_MatchesOnlyUpLiveDomains()
+    {
+        Assert.True(LocalHeaderProxy.IsKnownSensitiveHost("py.upload-ali.com"));
+        Assert.True(LocalHeaderProxy.IsKnownSensitiveHost("upload-ali.com"));
+        Assert.True(LocalHeaderProxy.IsKnownSensitiveHost("FYQ.XUNNES.COM"));
+        Assert.False(LocalHeaderProxy.IsKnownSensitiveHost("evil.com"));
+        Assert.False(LocalHeaderProxy.IsKnownSensitiveHost("upload-ali.com.evil.com"));
+    }
+
+    [Fact]
+    public async Task Proxy_OmitsSensitiveHeaders_WhenPredicateRejectsHost()
+    {
+        using var server = new TestServer();
+        server.Map("/p.m3u8", (req, res) =>
+        {
+            res.ContentType = "application/vnd.apple.mpegurl";
+            Write(res, "#EXTM3U\n#EXTINF:4.0,\nseg.ts\n#EXT-X-ENDLIST\n");
+        });
+
+        using var proxy = new LocalHeaderProxy(
+            () => new Dictionary<string, string>
+            {
+                ["Authorization"] = "secret",
+                ["fftoken"] = "ff",
+                ["playtoken"] = "pt",
+                ["FLAVOR"] = "UpLive",
+            },
+            _ => false);
+
+        using var http = new HttpClient();
+        var text = await http.GetStringAsync(proxy.Wrap(server.Url("/p.m3u8")));
+
+        Assert.Contains("#EXTM3U", text);
+        Assert.False(server.LastRequestHeaders.ContainsKey("Authorization"));
+        Assert.False(server.LastRequestHeaders.ContainsKey("fftoken"));
+        Assert.False(server.LastRequestHeaders.ContainsKey("playtoken"));
+        Assert.Equal("UpLive", server.LastRequestHeaders["FLAVOR"]);
+    }
+
     private static void Write(HttpListenerResponse res, string body)
     {
         var bytes = Encoding.UTF8.GetBytes(body);

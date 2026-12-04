@@ -25,6 +25,7 @@ public sealed class MainViewModel : ViewModelBase
     private string _chipId;
     private string _deviceVDate;
     private string _channelFilter = "";
+    private string _playHost = "";
 
     public MainViewModel()
     {
@@ -194,6 +195,7 @@ public sealed class MainViewModel : ViewModelBase
             var url = res.ReturnUri;
             if (string.IsNullOrWhiteSpace(url)) { Status = $"No play URL: {res.ReturnCode} {UpLiveErrorCodes.Describe(res.ReturnCode)}"; return; }
             PlayUrl = url;
+            _playHost = Uri.TryCreate(url, UriKind.Absolute, out var playUri) ? playUri.Host : "";
             if (res.ReturnType == 5)
             {
                 Status = $"{SelectedChannel.DisplayName}: YouTube source not supported in MVP";
@@ -243,6 +245,11 @@ public sealed class MainViewModel : ViewModelBase
         await PlaySelectedAsync();
         return !string.IsNullOrWhiteSpace(PlayUrl);
     }
+
+    /// <summary>Only send auth/fftoken/playtoken to the current play host or known CDN domains.</summary>
+    public bool IsSensitivePlaybackHost(Uri uri) =>
+        string.Equals(uri.Host, _playHost, StringComparison.OrdinalIgnoreCase) ||
+        UpLive.Core.Services.LocalHeaderProxy.IsKnownSensitiveHost(uri.Host);
 
     public void Dispose() => _api.Dispose();
 }

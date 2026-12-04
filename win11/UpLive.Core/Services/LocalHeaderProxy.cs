@@ -34,19 +34,45 @@ public sealed class LocalHeaderProxy : IDisposable
         Timeout = TimeSpan.FromSeconds(30),
     };
 
+    private static readonly string[] SensitiveHeaders = ["Authorization", "fftoken", "playtoken"];
+
+    private static readonly string[] KnownSensitiveDomains =
+    [
+        "upload-ali.com",
+        "ying-tencent.com",
+        "ying-dx.com",
+        "ying-jd.com",
+        "xunnes.com",
+        "dwupapklink.com",
+        "ubtvmarket.com",
+        "newtvcdn.com",
+    ];
+
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
     private readonly Func<Dictionary<string, string>> _headers;
+    private readonly Func<Uri, bool>? _allowSensitive;
     private readonly Task _loop;
 
     public LocalHeaderProxy(Func<Dictionary<string, string>> headers, int port = 0)
+        : this(headers, null, port)
+    {
+    }
+
+    public LocalHeaderProxy(Func<Dictionary<string, string>> headers, Func<Uri, bool>? allowSensitive, int port = 0)
     {
         _headers = headers;
+        _allowSensitive = allowSensitive;
         _listener = new TcpListener(IPAddress.Loopback, port);
         _listener.Start();
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         _loop = Task.Run(AcceptLoopAsync);
     }
+
+    /// <summary>True when sensitive playback tokens may be sent to this host.</summary>
+    public static bool IsKnownSensitiveHost(string host) =>
+        KnownSensitiveDomains.Any(d => host.Equals(d, StringComparison.OrdinalIgnoreCase) ||
+                                       host.EndsWith("." + d, StringComparison.OrdinalIgnoreCase));
 
     public int Port { get; }
 
@@ -121,8 +147,12 @@ public sealed class LocalHeaderProxy : IDisposable
                 for (int hop = 0; hop <= MaxRedirects; hop++)
                 {
                     var msg = new HttpRequestMessage(new HttpMethod(method), current);
+                    var allowSensitive = _allowSensitive?.Invoke(current) ?? true;
                     foreach (var kv in _headers())
+                    {
+                        if (!allowSensitive && IsSensitiveHeader(kv.Key)) continue;
                         if (!string.IsNullOrEmpty(kv.Value)) msg.Headers.TryAddWithoutValidation(kv.Key, kv.Value);
+                    }
                     if (!string.IsNullOrEmpty(range)) msg.Headers.TryAddWithoutValidation("Range", range);
                     if (!string.IsNullOrEmpty(accept)) msg.Headers.TryAddWithoutValidation("Accept", accept);
 
@@ -227,6 +257,9 @@ public sealed class LocalHeaderProxy : IDisposable
         sb.Append("Connection: close\r\n\r\n");
         await stream.WriteAsync(Encoding.ASCII.GetBytes(sb.ToString())).ConfigureAwait(false);
     }
+
+    private static bool IsSensitiveHeader(string name) =>
+        SensitiveHeaders.Any(h => h.Equals(name, StringComparison.OrdinalIgnoreCase));
 
     private static string SanitizeReason(string reason)
     {
