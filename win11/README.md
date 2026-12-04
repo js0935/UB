@@ -48,6 +48,8 @@ cd D:\UPLive\UpLive.Win
 .\build.ps1 cli channels
 .\build.ps1 cli play 333
 .\build.ps1 smoke 333
+.\build.ps1 cli smokeall --limit 4 --max 100
+.\build.ps1 cli dump 333
 
 # headless playback verification (writes VLC events to a log)
 .\build.ps1 autoplay 333
@@ -62,7 +64,8 @@ User settings are stored at `%LOCALAPPDATA%\UpLive.Win\settings.json`. Do not co
 ## Known risks / TODO
 - Identity is CDB3-static default; other boxes may need real chip_id/sunxi/mac/ubcode.
 - Some channels may require P2P or special `return_type` handling (type 5 = YouTube).
-- HTTPS playback uses normal TLS validation; add an explicit allowlist/insecure option
-  only if a CDN chain is broken.
+- HTTPS playback uses normal TLS validation; the API client allows expired/untrusted
+  chains only for known legacy hosts (hostname mismatch/missing cert still rejected).
+- `return_type == 5` (YouTube) is detected and skipped with a status message.
 - DNS/VPN/voice/WebRTC intentionally excluded in MVP.
 - Legal/authorization: reverse-engineered compatibility; confirm rights to use the service.

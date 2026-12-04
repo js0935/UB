@@ -74,7 +74,11 @@ public partial class MainWindow : Window
         {
             if (e.Cache is <= 1 or >= 100) Log($"player: buffering {e.Cache:0}%");
         };
-        _player.EncounteredError += (_, _) => Log("player: ERROR");
+        _player.EncounteredError += (_, _) =>
+        {
+            Log("player: ERROR");
+            Dispatcher.Invoke(() => _vm.Status = "Playback error (stream unavailable)");
+        };
         _player.EndReached += (_, _) => Log("player: end reached");
         _player.Vout += (_, e) => Log($"player: vout={e.Count}");
         _player.TimeChanged += (_, e) =>

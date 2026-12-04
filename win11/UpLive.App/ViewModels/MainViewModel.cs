@@ -147,7 +147,7 @@ public sealed class MainViewModel : ViewModelBase
             _settings.LastTokenNewBase64 = tokenNew;
             _settings.Save();
             _api.SetSession(token, tokenNew, _settings.UbCode);
-            Status = $"Login code: {res.ReturnCode} {res.ReturnTxt}".Trim();
+            Status = $"Login code: {res.ReturnCode} {UpLiveErrorCodes.Describe(res.ReturnCode)}";
             if (res.ReturnCode == "99" || res.ReturnCode == "0")
                 await LoadChannelsAsync();
         }
@@ -189,14 +189,19 @@ public sealed class MainViewModel : ViewModelBase
         if (SelectedChannel == null) return;
         try
         {
-            Status = $"Getting play URL for {SelectedChannel.Name}...";
+            Status = $"Getting play URL for {SelectedChannel.DisplayName}...";
             var res = await _api.GetPlayUrlAsync(SelectedChannel.Id, 0);
             var url = res.ReturnUri;
-            if (string.IsNullOrWhiteSpace(url)) { Status = $"No play URL: {res.ReturnCode} {res.ReturnTxt}"; return; }
+            if (string.IsNullOrWhiteSpace(url)) { Status = $"No play URL: {res.ReturnCode} {UpLiveErrorCodes.Describe(res.ReturnCode)}"; return; }
+            PlayUrl = url;
+            if (res.ReturnType == 5)
+            {
+                Status = $"{SelectedChannel.DisplayName}: YouTube source not supported in MVP";
+                return;
+            }
             CurrentFfToken = res.ReturnFfToken ?? string.Empty;
             CurrentPlayToken = res.ReturnPlayToken ?? string.Empty;
-            PlayUrl = url;
-            Status = $"Playing: {SelectedChannel.Name}";
+            Status = $"Playing: {SelectedChannel.DisplayName}";
             PlayRequested?.Invoke(url);
         }
         catch (Exception ex)

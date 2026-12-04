@@ -4,11 +4,12 @@ using System.Text.Json;
 using UpLive.Core.Api;
 using UpLive.Core.Crypto;
 using UpLive.Core.Identity;
+using UpLive.Core.Models;
 using UpLive.Core.Services;
 
 static int Usage()
 {
-    Console.WriteLine("UpLive.Cli <login|channels|play|selftest|smoke> [channelId] [--mac ...] [--ubcode ...] [--brand ...] [--model ...] [--model2 ...] [--chipid ...] [--devicevdate ...]");
+    Console.WriteLine("UpLive.Cli <login|channels|play|selftest|smoke|smokeall|dump> [channelId] [--mac ...] [--ubcode ...] [--brand ...] [--model ...] [--model2 ...] [--chipid ...] [--devicevdate ...] [--limit N] [--max N]");
     return 2;
 }
 
@@ -210,6 +211,141 @@ try
             }, json));
             return ok ? 0 : 1;
         }
+        case "dump":
+        {
+            if (args.Length < 2) return Usage();
+            var login = await LoginAndSetSessionAsync();
+            if (login.ReturnCode is not ("99" or "0"))
+            {
+                Console.WriteLine(JsonSerializer.Serialize(new { login.ReturnCode, login.ReturnTxt, meaning = UpLiveErrorCodes.Describe(login.ReturnCode) }, json));
+                return 1;
+            }
+            var play = await api.GetPlayUrlAsync(args[1], 0);
+            if (string.IsNullOrWhiteSpace(play.ReturnUri))
+            {
+                Console.WriteLine(JsonSerializer.Serialize(new { play.ReturnCode, play.ReturnTxt, play.ReturnType }, json));
+                return 1;
+            }
+            var tokenNew = LiveAesUtils.EncryptToBase64(login.Token, LiveAesUtils.SignSalt);
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/76.0.3809.132 Safari/537.37",
+                ["FLAVOR"] = identity.Flavor,
+                ["VERSION_NAME"] = identity.VersionName,
+                ["APPLICATION_ID"] = identity.ApplicationId,
+                ["Trace_Id"] = Guid.NewGuid().ToString(),
+                ["Authorization"] = tokenNew,
+            };
+            if (!string.IsNullOrWhiteSpace(play.ReturnFfToken)) headers["fftoken"] = play.ReturnFfToken;
+            if (!string.IsNullOrWhiteSpace(play.ReturnPlayToken)) headers["playtoken"] = play.ReturnPlayToken;
+            using var proxy = new LocalHeaderProxy(() => headers);
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+            var top = await FetchAsync(http, proxy.Wrap(play.ReturnUri));
+            var topText = Encoding.UTF8.GetString(top.Body);
+            var variantText = "";
+            if (topText.Contains("#EXT-X-STREAM-INF"))
+            {
+                var variant = FirstUri(topText);
+                if (variant != null)
+                {
+                    var v = await FetchAsync(http, variant);
+                    variantText = Encoding.UTF8.GetString(v.Body);
+                }
+            }
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                play.ReturnType,
+                play.ReturnUri,
+                playlist = new { top.Status, top.ContentType, text = Truncate(topText, 1500) },
+                variant = string.IsNullOrEmpty(variantText) ? null : new { text = Truncate(variantText, 1500) }
+            }, json));
+            return 0;
+        }
+        case "smokeall":
+        {
+            var perCategory = int.TryParse(Get("--limit"), out var lim) ? lim : 4;
+            var maxTotal = int.TryParse(Get("--max"), out var max) ? max : 100;
+            var login = await LoginAndSetSessionAsync();
+            if (login.ReturnCode is not ("99" or "0"))
+            {
+                Console.WriteLine(JsonSerializer.Serialize(new { login.ReturnCode, login.ReturnTxt, meaning = UpLiveErrorCodes.Describe(login.ReturnCode) }, json));
+                return 1;
+            }
+
+            var list = await api.GetChannelsAsync();
+            var tokenNew = LiveAesUtils.EncryptToBase64(login.Token, LiveAesUtils.SignSalt);
+            var baseHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/76.0.3809.132 Safari/537.37",
+                ["FLAVOR"] = identity.Flavor,
+                ["VERSION_NAME"] = identity.VersionName,
+                ["APPLICATION_ID"] = identity.ApplicationId,
+                ["Trace_Id"] = Guid.NewGuid().ToString(),
+                ["Authorization"] = tokenNew,
+            };
+            var currentFf = "";
+            var currentPlay = "";
+            using var proxy = new LocalHeaderProxy(() =>
+            {
+                var h = new Dictionary<string, string>(baseHeaders, StringComparer.OrdinalIgnoreCase);
+                if (!string.IsNullOrEmpty(currentFf)) h["fftoken"] = currentFf;
+                if (!string.IsNullOrEmpty(currentPlay)) h["playtoken"] = currentPlay;
+                return h;
+            });
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(25) };
+
+            var sample = new List<(string Category, ChannelItemResponse Channel)>();
+            foreach (var cat in list.ReturnLive)
+            {
+                foreach (var c in cat.Channel.Take(perCategory)) sample.Add((cat.DisplayName, c));
+                if (sample.Count >= maxTotal) break;
+            }
+            sample = sample.Take(maxTotal).ToList();
+
+            var results = new List<ProbeRow>();
+            var okCount = 0;
+            var failCount = 0;
+            foreach (var (category, channel) in sample)
+            {
+                var ok = false;
+                string detail;
+                try
+                {
+                    var p = await api.GetPlayUrlAsync(channel.Id, 0);
+                    if (string.IsNullOrWhiteSpace(p.ReturnUri))
+                    {
+                        detail = $"no-url code={p.ReturnCode} type={p.ReturnType}";
+                    }
+                    else
+                    {
+                        currentFf = p.ReturnFfToken ?? "";
+                        currentPlay = p.ReturnPlayToken ?? "";
+                        var pr = await ProbeAsync(http, proxy, p.ReturnUri);
+                        ok = pr.Ok;
+                        detail = $"{pr.Detail} type={p.ReturnType}";
+                    }
+                }
+                catch (Exception ex)
+                {
+                    detail = "error " + ex.Message;
+                }
+
+                if (ok) okCount++; else failCount++;
+                results.Add(new ProbeRow(category, channel.Id, channel.DisplayName, ok, detail));
+            }
+
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                ok = failCount == 0,
+                tested = sample.Count,
+                okCount,
+                failCount,
+                perCategory,
+                failures = results.Where(r => !r.Ok).Take(20).ToArray(),
+                results
+            }, json));
+            return failCount == 0 ? 0 : 1;
+        }
         default:
             return Usage();
     }
@@ -227,6 +363,44 @@ static async Task<FetchResult> FetchAsync(HttpClient http, string url)
     return new FetchResult((int)r.StatusCode, r.Content.Headers.ContentType?.ToString() ?? string.Empty, body, url);
 }
 
+static async Task<FetchResult> FetchPlaylistAsync(HttpClient http, string url)
+{
+    var first = await FetchAsync(http, url);
+    if (first.Status == 200 && Encoding.UTF8.GetString(first.Body).Contains("#EXTM3U")) return first;
+    // Live CDNs occasionally return a transient JSON error with HTTP 200; retry once.
+    await Task.Delay(500);
+    return await FetchAsync(http, url);
+}
+
+static async Task<ProbeResult> ProbeAsync(HttpClient http, LocalHeaderProxy proxy, string sourceUrl)
+{
+    var playlist = await FetchPlaylistAsync(http, proxy.Wrap(sourceUrl));
+    var text = Encoding.UTF8.GetString(playlist.Body);
+    if (playlist.Status != 200 || !text.Contains("#EXTM3U"))
+        return new ProbeResult(false, $"playlist {playlist.Status} {playlist.ContentType} {playlist.Body.Length}b: {Truncate(text.Replace('\n', ' '), 120)}");
+
+    if (text.Contains("#EXT-X-STREAM-INF"))
+    {
+        var variant = FirstUri(text);
+        if (variant == null) return new ProbeResult(false, "master without variant");
+        var vr = await FetchPlaylistAsync(http, variant);
+        text = Encoding.UTF8.GetString(vr.Body);
+        if (vr.Status != 200 || !text.Contains("#EXTM3U"))
+            return new ProbeResult(false, $"variant {vr.Status} {vr.ContentType}");
+    }
+
+    var segment = FirstUri(text);
+    if (segment == null) return new ProbeResult(false, $"no segment uri: {Truncate(text.Replace('\n', ' '), 120)}");
+    using var req = new HttpRequestMessage(HttpMethod.Get, segment);
+    req.Headers.TryAddWithoutValidation("Range", "bytes=0-65535");
+    using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead);
+    var status = (int)resp.StatusCode;
+    await using var rs = await resp.Content.ReadAsStreamAsync();
+    var buf = new byte[65536];
+    var read = await rs.ReadAsync(buf);
+    return new ProbeResult(status is 200 or 206 && read > 0, $"segment {status} {resp.Content.Headers.ContentType} read={read}");
+}
+
 static string? FirstUri(string playlist)
 {
     foreach (var raw in playlist.Replace("\r\n", "\n").Split('\n'))
@@ -238,6 +412,13 @@ static string? FirstUri(string playlist)
     return null;
 }
 
+static string Truncate(string value, int max) =>
+    value.Length <= max ? value : value[..max] + "...";
+
 internal sealed record LoginInfoBeanResult(string ReturnCode, string ReturnTxt, string Token, string ConfigToken);
 
 internal sealed record FetchResult(int Status, string ContentType, byte[] Body, string Url);
+
+internal sealed record ProbeResult(bool Ok, string Detail);
+
+internal sealed record ProbeRow(string Category, string Id, string Name, bool Ok, string Detail);
