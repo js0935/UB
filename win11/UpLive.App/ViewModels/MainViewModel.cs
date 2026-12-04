@@ -10,7 +10,7 @@ public sealed class MainViewModel : ViewModelBase
 {
     private readonly AppSettings _settings;
     private readonly UpLiveApiClient _api;
-    private string _status = "Ready";
+    private string _status = "就緒";
     private string _loginCode = "";
     private ChannelItemResponse? _selectedCategory;
     private ChannelItemResponse? _selectedChannel;
@@ -136,7 +136,7 @@ public sealed class MainViewModel : ViewModelBase
         _settings.UbCode = UbCode ?? "00000000";
         _settings.Save();
         _api.SetSession(_settings.LastToken, _settings.LastTokenNewBase64, _settings.UbCode);
-        Status = $"Settings saved: {_settings.PathForDisplay()}";
+        Status = $"設定已儲存：{_settings.PathForDisplay()}";
     }
 
     private async Task LoginAsync()
@@ -145,7 +145,7 @@ public sealed class MainViewModel : ViewModelBase
         {
             T("login:start");
             SaveSettings();
-            Status = "Logging in...";
+            Status = "登入中…";
             var res = await _api.LoginAsync();
             LoginCode = res.ReturnCode ?? "";
             T($"login:code={res.ReturnCode}");
@@ -155,13 +155,13 @@ public sealed class MainViewModel : ViewModelBase
             _settings.LastTokenNewBase64 = tokenNew;
             _settings.Save();
             _api.SetSession(token, tokenNew, _settings.UbCode);
-            Status = $"Login code: {res.ReturnCode} {UpLiveErrorCodes.Describe(res.ReturnCode)}";
+            Status = $"登入結果：{res.ReturnCode} {UpLiveErrorCodes.Describe(res.ReturnCode)}";
             if (res.ReturnCode == "99" || res.ReturnCode == "0")
                 await LoadChannelsAsync();
         }
         catch (Exception ex)
         {
-            Status = $"Login failed: {ex.Message}";
+            Status = $"登入失敗：{ex.Message}";
             T($"login:error {ex.Message}");
         }
     }
@@ -177,7 +177,7 @@ public sealed class MainViewModel : ViewModelBase
         try
         {
             T("channels:start");
-            Status = "Loading channels...";
+            Status = "載入頻道中…";
             var list = await _api.GetChannelsAsync();
             Categories.Clear();
             Channels.Clear();
@@ -186,12 +186,12 @@ public sealed class MainViewModel : ViewModelBase
                 Categories.Add(cat);
             }
             if (Categories.Count > 0) SelectedCategory = Categories[0];
-            Status = $"Loaded {Categories.Count} categories";
+            Status = $"已載入 {Categories.Count} 個分類";
             T($"channels:done categories={Categories.Count}");
         }
         catch (Exception ex)
         {
-            Status = $"Channel load failed: {ex.Message}";
+            Status = $"頻道載入失敗：{ex.Message}";
             T($"channels:error {ex.Message}");
         }
     }
@@ -202,27 +202,27 @@ public sealed class MainViewModel : ViewModelBase
         try
         {
             T($"play:start id={SelectedChannel.Id}");
-            Status = $"Getting play URL for {SelectedChannel.DisplayName}...";
+            Status = $"正在取得播放網址：{SelectedChannel.DisplayName}…";
             var res = await _api.GetPlayUrlAsync(SelectedChannel.Id, 0);
             T($"play:code={res.ReturnCode} type={res.ReturnType}");
             var url = res.ReturnUri;
-            if (string.IsNullOrWhiteSpace(url)) { Status = $"No play URL: {res.ReturnCode} {UpLiveErrorCodes.Describe(res.ReturnCode)}"; return; }
+            if (string.IsNullOrWhiteSpace(url)) { Status = $"沒有播放網址：{res.ReturnCode} {UpLiveErrorCodes.Describe(res.ReturnCode)}"; return; }
             PlayUrl = url;
             _playHost = Uri.TryCreate(url, UriKind.Absolute, out var playUri) ? playUri.Host : "";
             if (res.ReturnType == 5)
             {
-                Status = $"{SelectedChannel.DisplayName}: YouTube source not supported in MVP";
+                Status = $"{SelectedChannel.DisplayName}：YouTube 來源，MVP 暫不支援";
                 return;
             }
             CurrentFfToken = res.ReturnFfToken ?? string.Empty;
             CurrentPlayToken = res.ReturnPlayToken ?? string.Empty;
-            Status = $"Playing: {SelectedChannel.DisplayName}";
+            Status = $"播放中：{SelectedChannel.DisplayName}";
             T($"play:url={url}");
             PlayRequested?.Invoke(url);
         }
         catch (Exception ex)
         {
-            Status = $"Play failed: {ex.Message}";
+            Status = $"播放失敗：{ex.Message}";
             T($"play:error {ex.Message}");
         }
     }
@@ -254,7 +254,7 @@ public sealed class MainViewModel : ViewModelBase
             .FirstOrDefault(c => string.Equals(c.Id, channelId, StringComparison.OrdinalIgnoreCase));
         if (channel == null)
         {
-            Status = $"Channel {channelId} not found";
+            Status = $"找不到頻道 {channelId}";
             T("autoplay:channel-not-found");
             return false;
         }

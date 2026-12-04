@@ -9,27 +9,27 @@ public static class UpLiveErrorCodes
     public static string Describe(string? code)
     {
         var raw = (code ?? string.Empty).Trim();
-        if (raw.Length == 0) return "Unknown error";
+        if (raw.Length == 0) return "未知錯誤";
         var numeric = raw.Length >= 3 ? raw[..3] : raw;
-        if (!int.TryParse(numeric, out var n)) return $"Error {raw}";
+        if (!int.TryParse(numeric, out var n)) return $"錯誤 {raw}";
 
         return n switch
         {
-            99 or 0 => "OK",
-            3 => "Device auth failed (003)",
-            8 => "Device blacklist (008)",
-            9 => "Device not whitelisted (009)",
-            80 => "Empty MAC (080)",
-            81 => "Device blacklist (081)",
-            90 => "Device policy disabled (090)",
-            91 => "Device registration disabled (091)",
-            92 => "Region blocked (092)",
-            93 => "Third-party device blocked (093)",
-            94 => "Model blocked (094)",
-            95 => "Brand blocked (095)",
-            96 => "Incomplete device info (096)",
-            403 => "IP blacklist (403)",
-            _ => $"Error {raw}"
+            99 or 0 => "正常",
+            3 => "裝置驗證失敗（003）",
+            8 => "裝置已被列入黑名單（008）",
+            9 => "裝置未加入白名單（009）",
+            80 => "MAC 為空（080）",
+            81 => "裝置黑名單（081）",
+            90 => "裝置政策停用（090）",
+            91 => "裝置註冊停用（091）",
+            92 => "地區限制（092）",
+            93 => "第三方裝置限制（093）",
+            94 => "機型限制（094）",
+            95 => "品牌限制（095）",
+            96 => "裝置資訊不完整（096）",
+            403 => "IP 黑名單（403）",
+            _ => $"錯誤 {raw}"
         };
     }
 
