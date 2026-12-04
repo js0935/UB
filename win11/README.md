@@ -53,6 +53,7 @@ cd D:\UPLive\UpLive.Win
 .\build.ps1 cli smokeall --limit 4 --max 100
 .\build.ps1 cli dump 333
 .\build.ps1 cli hosts --limit 4 --max 100
+.\build.ps1 cli url https://example.com/live/master.m3u8
 
 # headless playback verification (writes VLC events to a log)
 .\build.ps1 autoplay 333
