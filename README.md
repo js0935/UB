@@ -74,8 +74,27 @@ scripts/
 `win11/` 為 C# .NET 8 + WPF + LibVLCSharp 重寫的登入/選台/播放 MVP，
 不使用模擬器或 Android 相容層。已對線上服務驗證登入、頻道與播放。
 
+### 介面
+- 繁體中文、深色科技風；分類 / 頻道 / 播放器三欄，欄寬自動貼合文字
+- 工具列：登入、載入頻道、播放、儲存設定，並顯示登入碼與播放狀態
+- 頻道搜尋、雙擊播放
+- `↑` / `↓` 切換上一台 / 下一台（全螢幕時同樣可用）
+- `F11` 或播放器右上角 ⤢ 切換全螢幕；全螢幕只顯示視訊，
+  以 `Esc`、`F11` 或 `Alt+Enter` 離開
+- 應用程式圖示為藍色大寫 U（由 `win11/tools/make-icon.ps1` 產生）
+
+### 播放
+- 以本機 `LocalHeaderProxy` 注入 `Authorization`、`fftoken`、`playtoken`、
+  `FLAVOR`、`VERSION_NAME`、`APPLICATION_ID`、`Trace_Id`、`User-Agent`
+- 支援 HTTP/HTTPS、內部轉址、m3u8 重寫、Range / 206 透傳
+- 敏感標頭只送往目前播放主機或已知 CDN 網域，避免外洩
+
+### 指令
 - 建置：`cd win11; .\build.ps1 build`
-- 測試：`.\build.ps1 test`
-- 線上檢查：`.\build.ps1 cli login` / `.\build.ps1 smoke 333`
+- 測試：`.\build.ps1 test`（目前 12/12 通過）
+- 線上檢查：`.\build.ps1 cli login`、`.\build.ps1 smoke 333`、
+  `.\build.ps1 cli smokeall --limit 4 --max 100`
 - 播放驗證：`.\build.ps1 autoplay 333`
+- 全螢幕驗證：`dotnet run --project .\UpLive.App -c Debug -- --autoplay 333 --fullscreen`
+- Release：`.\build.ps1 publish`（win-x64，約 107 MB）
 - 說明：[win11/README.md](win11/README.md)
