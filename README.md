@@ -66,3 +66,16 @@ scripts/
 - hook / Frida / diagnostic 程式
 
 腳本是建置當下的工作流程記錄；重新執行前需依本機環境調整路徑，詳見 [建置流程](docs/build.md)。
+
+---
+
+## 5. Win11 原生客戶端（MVP）
+
+`win11/` 為 C# .NET 8 + WPF + LibVLCSharp 重寫的登入/選台/播放 MVP，
+不使用模擬器或 Android 相容層。已對線上服務驗證登入、頻道與播放。
+
+- 建置：`cd win11; .\build.ps1 build`
+- 測試：`.\build.ps1 test`
+- 線上檢查：`.\build.ps1 cli login` / `.\build.ps1 smoke 333`
+- 播放驗證：`.\build.ps1 autoplay 333`
+- 說明：[win11/README.md](win11/README.md)
