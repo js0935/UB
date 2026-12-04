@@ -5,7 +5,8 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         mc:Ignorable="d"
-        Title="UpLive Win (MVP)" Height="720" Width="1280" Background="#111" Foreground="#EEE">
+        Title="UpLive Win (MVP)" Height="700" Width="1100" MinWidth="480" MinHeight="320"
+        WindowStartupLocation="CenterScreen" Background="#111" Foreground="#EEE">
     <Grid Margin="8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -35,18 +36,18 @@
 
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="280"/>
-                <ColumnDefinition Width="320"/>
-                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="0.9*"/>
+                <ColumnDefinition Width="1.1*"/>
+                <ColumnDefinition Width="1.8*"/>
             </Grid.ColumnDefinitions>
             <DockPanel Grid.Column="0" Margin="0,0,8,0">
                 <TextBlock DockPanel.Dock="Top" Text="Categories" FontWeight="Bold" Margin="0,0,0,4"/>
-                <ListBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" DisplayMemberPath="Name"
+                <ListBox ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" DisplayMemberPath="DisplayName"
                          Background="#1A1A1A" Foreground="#EEE"/>
             </DockPanel>
             <DockPanel Grid.Column="1" Margin="0,0,8,0">
                 <TextBlock DockPanel.Dock="Top" Text="Channels" FontWeight="Bold" Margin="0,0,0,4"/>
-                <ListBox ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}" DisplayMemberPath="Name"
+                <ListBox ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}" DisplayMemberPath="DisplayName"
                          Background="#1A1A1A" Foreground="#EEE"/>
             </DockPanel>
             <DockPanel Grid.Column="2">

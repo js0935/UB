@@ -1,0 +1,199 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using UpLive.Core.Services;
+
+namespace UpLive.Core.Tests;
+
+public sealed class LocalHeaderProxyTests
+{
+    [Fact]
+    public void Wrap_SupportsHttpAndHttps_AndRejectsOthers()
+    {
+        using var proxy = new LocalHeaderProxy(() => new Dictionary<string, string>());
+        Assert.True(LocalHeaderProxy.CanWrap("http://example.com/a.m3u8"));
+        Assert.True(LocalHeaderProxy.CanWrap("https://example.com/a.m3u8"));
+        Assert.False(LocalHeaderProxy.CanWrap("rtsp://example.com/a"));
+        Assert.False(LocalHeaderProxy.CanWrap("not a url"));
+
+        var wrappedHttp = proxy.Wrap("http://example.com/a.m3u8?x=1");
+        var wrappedHttps = proxy.Wrap("https://example.com/a.m3u8");
+        Assert.StartsWith($"http://127.0.0.1:{proxy.Port}/http://example.com/a.m3u8", wrappedHttp);
+        Assert.Equal($"http://127.0.0.1:{proxy.Port}/https://example.com/a.m3u8", wrappedHttps);
+        Assert.Equal(wrappedHttps, proxy.Wrap(wrappedHttps)); // no double wrap
+    }
+
+    [Fact]
+    public async Task Proxy_InjectsHeaders_AndRewritesAllUris()
+    {
+        using var server = new TestServer();
+        server.Map("/live/playlist.m3u8", (req, res) =>
+        {
+            res.ContentType = "application/vnd.apple.mpegurl";
+            var body = string.Join("\n", new[]
+            {
+                "#EXTM3U",
+                "#EXT-X-VERSION:3",
+                "#EXT-X-KEY:METHOD=AES-128,URI=\"https://keys.example.com/k.bin\"",
+                "#EXTINF:4.0,",
+                "seg1.ts",
+                "#EXTINF:4.0,",
+                "http://cdn.example.com/abs.ts",
+                "#EXTINF:4.0,",
+                "https://cdn.example.com/secure.ts",
+                "#EXT-X-ENDLIST",
+            });
+            Write(res, body);
+        });
+
+        using var proxy = new LocalHeaderProxy(() => new Dictionary<string, string>
+        {
+            ["Authorization"] = "secret-token",
+            ["FLAVOR"] = "UpLive",
+        });
+
+        using var http = new HttpClient();
+        var text = await http.GetStringAsync(proxy.Wrap(server.Url("/live/playlist.m3u8")));
+
+        Assert.Contains($"http://127.0.0.1:{proxy.Port}/http://127.0.0.1:{server.Port}/live/seg1.ts", text);
+        Assert.Contains($"http://127.0.0.1:{proxy.Port}/http://cdn.example.com/abs.ts", text);
+        Assert.Contains($"http://127.0.0.1:{proxy.Port}/https://cdn.example.com/secure.ts", text);
+        Assert.Contains($"URI=\"http://127.0.0.1:{proxy.Port}/https://keys.example.com/k.bin\"", text);
+
+        // The listener captured the injected headers on the playlist request.
+        Assert.Equal("secret-token", server.LastRequestHeaders["Authorization"]);
+        Assert.Equal("UpLive", server.LastRequestHeaders["FLAVOR"]);
+    }
+
+    [Fact]
+    public async Task Proxy_FollowsRedirect_AndResolvesSegmentsAgainstFinalUri()
+    {
+        using var server = new TestServer();
+        server.Map("/start", (req, res) =>
+        {
+            res.StatusCode = 302;
+            res.RedirectLocation = "/final/playlist.m3u8";
+            res.Close();
+        });
+        server.Map("/final/playlist.m3u8", (req, res) =>
+        {
+            res.ContentType = "application/vnd.apple.mpegurl";
+            Write(res, "#EXTM3U\n#EXTINF:4.0,\nseg.ts\n#EXT-X-ENDLIST\n");
+        });
+
+        using var proxy = new LocalHeaderProxy(() => new Dictionary<string, string>());
+        using var http = new HttpClient();
+        var text = await http.GetStringAsync(proxy.Wrap(server.Url("/start")));
+
+        Assert.Contains($"http://127.0.0.1:{proxy.Port}/http://127.0.0.1:{server.Port}/final/seg.ts", text);
+    }
+
+    [Fact]
+    public async Task Proxy_StreamsBinaryAndForwardsRange()
+    {
+        var payload = Encoding.ASCII.GetBytes("0123456789");
+        using var server = new TestServer();
+        server.Map("/seg.ts", (req, res) =>
+        {
+            res.ContentType = "video/MP2T";
+            var range = req.Headers["Range"];
+            if (!string.IsNullOrEmpty(range))
+            {
+                res.StatusCode = 206;
+                res.Headers["Content-Range"] = "bytes 0-3/10";
+                res.ContentLength64 = 4;
+                res.OutputStream.Write(payload, 0, 4);
+            }
+            else
+            {
+                res.ContentLength64 = payload.Length;
+                res.OutputStream.Write(payload, 0, payload.Length);
+            }
+            res.Close();
+        });
+
+        using var proxy = new LocalHeaderProxy(() => new Dictionary<string, string>());
+        using var http = new HttpClient();
+        using var msg = new HttpRequestMessage(HttpMethod.Get, proxy.Wrap(server.Url("/seg.ts")));
+        msg.Headers.TryAddWithoutValidation("Range", "bytes=0-3");
+        using var resp = await http.SendAsync(msg);
+        var body = await resp.Content.ReadAsByteArrayAsync();
+
+        Assert.Equal(HttpStatusCode.PartialContent, resp.StatusCode);
+        Assert.Equal("bytes 0-3/10", resp.Content.Headers.ContentRange?.ToString());
+        Assert.Equal(payload[..4], body);
+        Assert.Equal("bytes=0-3", server.LastRequestHeaders["Range"]);
+    }
+
+    private static void Write(HttpListenerResponse res, string body)
+    {
+        var bytes = Encoding.UTF8.GetBytes(body);
+        res.ContentLength64 = bytes.Length;
+        res.OutputStream.Write(bytes, 0, bytes.Length);
+        res.Close();
+    }
+
+    private sealed class TestServer : IDisposable
+    {
+        private readonly HttpListener _listener = new();
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Dictionary<string, Action<HttpListenerRequest, HttpListenerResponse>> _routes = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Task _loop;
+
+        public TestServer()
+        {
+            Port = GetFreePort();
+            _listener.Prefixes.Add($"http://127.0.0.1:{Port}/");
+            _listener.Start();
+            _loop = Task.Run(LoopAsync);
+        }
+
+        public int Port { get; }
+        public Dictionary<string, string> LastRequestHeaders { get; private set; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public string Url(string path) => $"http://127.0.0.1:{Port}{path}";
+
+        public void Map(string path, Action<HttpListenerRequest, HttpListenerResponse> handler) => _routes[path] = handler;
+
+        private async Task LoopAsync()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                HttpListenerContext ctx;
+                try { ctx = await _listener.GetContextAsync(); }
+                catch { break; }
+
+                try
+                {
+                    var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (string key in ctx.Request.Headers) headers[key] = ctx.Request.Headers[key] ?? string.Empty;
+                    LastRequestHeaders = headers;
+
+                    var path = ctx.Request.Url?.AbsolutePath ?? string.Empty;
+                    if (_routes.TryGetValue(path, out var handler)) handler(ctx.Request, ctx.Response);
+                    else { ctx.Response.StatusCode = 404; ctx.Response.Close(); }
+                }
+                catch
+                {
+                    try { ctx.Response.Abort(); } catch { }
+                }
+            }
+        }
+
+        private static int GetFreePort()
+        {
+            var l = new TcpListener(IPAddress.Loopback, 0);
+            l.Start();
+            var port = ((IPEndPoint)l.LocalEndpoint).Port;
+            l.Stop();
+            return port;
+        }
+
+        public void Dispose()
+        {
+            try { _cts.Cancel(); } catch { }
+            try { _listener.Stop(); } catch { }
+            _cts.Dispose();
+        }
+    }
+}

@@ -71,6 +71,13 @@ public sealed class ChannelItemResponse
     [JsonIgnore] public long CacheUrlTime { get; set; }
     [JsonIgnore] public string PlayUrl { get; set; } = string.Empty;
     [JsonIgnore] public int ReplayNumber { get; set; }
+
+    /// <summary>Best available label for list display (title → name → id).</summary>
+    [JsonIgnore]
+    public string DisplayName =>
+        !string.IsNullOrWhiteSpace(Title) ? Title :
+        !string.IsNullOrWhiteSpace(Name) ? Name :
+        !string.IsNullOrWhiteSpace(NameEn) ? NameEn : Id;
 }
 
 public sealed class ResultBeanEnvelope

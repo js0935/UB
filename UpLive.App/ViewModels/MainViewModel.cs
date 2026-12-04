@@ -82,7 +82,7 @@ public sealed class MainViewModel : ViewModelBase
         var f = (ChannelFilter ?? string.Empty).Trim();
         IEnumerable<ChannelItemResponse> src = _allChannels;
         if (!string.IsNullOrWhiteSpace(f))
-            src = src.Where(c => (c.Name?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false) || (c.NameEn?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false) || (c.Id?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false));
+            src = src.Where(c => (c.DisplayName?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false) || (c.NameEn?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false) || (c.Id?.Contains(f, StringComparison.OrdinalIgnoreCase) ?? false));
         foreach (var c in src) Channels.Add(c);
     }
 
@@ -219,6 +219,24 @@ public sealed class MainViewModel : ViewModelBase
         if (!string.IsNullOrWhiteSpace(CurrentFfToken)) headers["fftoken"] = CurrentFfToken;
         if (!string.IsNullOrWhiteSpace(CurrentPlayToken)) headers["playtoken"] = CurrentPlayToken;
         return headers;
+    }
+
+    /// <summary>Headless/self-test flow: login, load channels, select the id, and play it.</summary>
+    public async Task<bool> AutoPlayAsync(string channelId)
+    {
+        await LoginAsync();
+        if (LoginCode is not ("99" or "0")) return false;
+        var channel = Categories.SelectMany(c => c.Channel)
+            .FirstOrDefault(c => string.Equals(c.Id, channelId, StringComparison.OrdinalIgnoreCase));
+        if (channel == null)
+        {
+            Status = $"Channel {channelId} not found";
+            return false;
+        }
+        SelectedCategory = Categories.FirstOrDefault(c => c.Channel.Contains(channel)) ?? SelectedCategory;
+        SelectedChannel = channel;
+        await PlaySelectedAsync();
+        return !string.IsNullOrWhiteSpace(PlayUrl);
     }
 
     public void Dispose() => _api.Dispose();

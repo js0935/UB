@@ -1,4 +1,6 @@
 <Solution>
   <Project Path="UpLive.App/UpLive.App.csproj" />
   <Project Path="UpLive.Cli/UpLive.Cli.csproj" />
+  <Project Path="UpLive.Core.Tests/UpLive.Core.Tests.csproj" />
+  <Project Path="UpLive.Core/UpLive.Core.csproj" />
 </Solution>
