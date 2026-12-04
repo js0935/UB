@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Net.Security;
 using System.Text;
 using System.Text.Json;
 using UpLive.Core.Crypto;
@@ -177,14 +178,31 @@ public sealed class UpLiveApiClient : IDisposable
 
     private static string Combine(string baseUrl, string path) => baseUrl.TrimEnd('/') + "/" + path.TrimStart('/');
 
+    private static readonly HashSet<string> InsecureTlsHosts = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "msg.ying-tencent.com",
+        "fyq.xunnes.com",
+        "loq.dwupapklink.com",
+        "img.ying-dx.com",
+        "text.ying-jd.com",
+        "msg.ying-jd.com",
+    };
+
     private static HttpClient CreateDefaultHttp()
     {
         var handler = new HttpClientHandler
         {
             UseProxy = false,
-            // Some upstream endpoints observed with invalid cert chains in this environment.
-            // MVP compatibility: accept certs; TODO: pin/allowlist.
-            ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator
+            // Some legacy endpoints have expired/untrusted chains. Only those known API
+            // hosts are allowed through; missing certs and hostname mismatches still fail.
+            ServerCertificateCustomValidationCallback = static (request, cert, chain, errors) =>
+            {
+                if (errors == SslPolicyErrors.None) return true;
+                if ((errors & SslPolicyErrors.RemoteCertificateNotAvailable) != 0) return false;
+                if ((errors & SslPolicyErrors.RemoteCertificateNameMismatch) != 0) return false;
+                var host = request.RequestUri?.Host ?? string.Empty;
+                return InsecureTlsHosts.Contains(host);
+            }
         };
         var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
         http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "okhttp/3.12.1");
