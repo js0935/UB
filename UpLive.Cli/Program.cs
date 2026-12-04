@@ -9,7 +9,7 @@ using UpLive.Core.Services;
 
 static int Usage()
 {
-    Console.WriteLine("UpLive.Cli <login|channels|play|selftest|smoke|smokeall|dump|hosts> [channelId] [--mac ...] [--ubcode ...] [--brand ...] [--model ...] [--model2 ...] [--chipid ...] [--devicevdate ...] [--limit N] [--max N]");
+    Console.WriteLine("UpLive.Cli <login|channels|play|selftest|smoke|smokeall|dump|hosts|url> [channelId|url] [--mac ...] [--ubcode ...] [--brand ...] [--model ...] [--model2 ...] [--chipid ...] [--devicevdate ...] [--limit N] [--max N]");
     return 2;
 }
 
@@ -215,6 +215,16 @@ try
                 steps
             }, json));
             return ok ? 0 : 1;
+        }
+        case "url":
+        {
+            if (args.Length < 2) return Usage();
+            var source = args[1];
+            using var proxy = new LocalHeaderProxy(() => new Dictionary<string, string>());
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            var pr = await ProbeAsync(http, proxy, source);
+            Console.WriteLine(JsonSerializer.Serialize(new { source, ok = pr.Ok, detail = pr.Detail, proxyPort = proxy.Port }, json));
+            return pr.Ok ? 0 : 1;
         }
         case "hosts":
         {
