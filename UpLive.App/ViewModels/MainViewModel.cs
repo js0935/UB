@@ -26,10 +26,14 @@ public sealed class MainViewModel : ViewModelBase
     private string _deviceVDate;
     private string _channelFilter = "";
     private string _playHost = "";
+    private int _volume = 100;
+    private bool _isMuted;
 
     public MainViewModel()
     {
         _settings = AppSettings.Load();
+        _volume = Math.Clamp(_settings.Volume, 0, 100);
+        _isMuted = _settings.IsMuted;
         _mac = _settings.Identity.Mac;
         _ubCode = _settings.UbCode;
         _brand = _settings.Identity.Brand;
@@ -44,6 +48,47 @@ public sealed class MainViewModel : ViewModelBase
         LoadChannelsCommand = new RelayCommand(async _ => await LoadChannelsAsync());
         PlayCommand = new RelayCommand(async _ => await PlaySelectedAsync(), _ => SelectedChannel != null);
         SaveSettingsCommand = new RelayCommand(_ => SaveSettings());
+    }
+
+    /// <summary>Player volume, 0–100. Changes are applied to LibVLC and saved to settings.json.</summary>
+    public int Volume
+    {
+        get => _volume;
+        set
+        {
+            var v = Math.Clamp(value, 0, 100);
+            if (!Set(ref _volume, v)) return;
+            if (v > 0 && _isMuted)
+            {
+                _isMuted = false;
+                OnPropertyChanged(nameof(IsMuted));
+            }
+            AudioChanged?.Invoke();
+            PersistAudioSettings();
+        }
+    }
+
+    public bool IsMuted
+    {
+        get => _isMuted;
+        set
+        {
+            if (!Set(ref _isMuted, value)) return;
+            AudioChanged?.Invoke();
+            PersistAudioSettings();
+        }
+    }
+
+    public event Action? AudioChanged;
+
+    public void ChangeVolume(int delta) => Volume = _volume + delta;
+    public void ToggleMute() => IsMuted = !IsMuted;
+
+    private void PersistAudioSettings()
+    {
+        _settings.Volume = _volume;
+        _settings.IsMuted = _isMuted;
+        _settings.Save();
     }
 
     public ObservableCollection<ChannelItemResponse> Categories { get; } = new();
@@ -134,6 +179,8 @@ public sealed class MainViewModel : ViewModelBase
     {
         _settings.Identity = BuildIdentity();
         _settings.UbCode = UbCode ?? "00000000";
+        _settings.Volume = _volume;
+        _settings.IsMuted = _isMuted;
         _settings.Save();
         _api.SetSession(_settings.LastToken, _settings.LastTokenNewBase64, _settings.UbCode);
         Status = $"設定已儲存：{_settings.PathForDisplay()}";

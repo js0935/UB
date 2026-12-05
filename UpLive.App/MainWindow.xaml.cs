@@ -37,8 +37,9 @@ public partial class MainWindow : Window
         _vm = new MainViewModel();
         DataContext = _vm;
         _vm.PlayRequested += OnPlayRequested;
+        _vm.AudioChanged += ApplyAudioSettings;
         Loaded += MainWindow_Loaded;
-        Closed += (_, _) => { _vm.PlayRequested -= OnPlayRequested; _vm.Dispose(); DisposePlayer(); };
+        Closed += (_, _) => { _vm.PlayRequested -= OnPlayRequested; _vm.AudioChanged -= ApplyAudioSettings; _vm.Dispose(); DisposePlayer(); };
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -83,6 +84,7 @@ public partial class MainWindow : Window
             _libVlc = new LibVLC(enableDebugLogs: false);
             _player = new MediaPlayer(_libVlc);
             VideoView.MediaPlayer = _player;
+            ApplyAudioSettings();
             _proxy = new LocalHeaderProxy(() => _vm.GetPlaybackHeaders(), uri => _vm.IsSensitivePlaybackHost(uri));
             _vm.Status += $"　·　代理埠 {_proxy.Port}";
             var wa = SystemParameters.WorkArea;
@@ -333,6 +335,24 @@ public partial class MainWindow : Window
         {
             try { File.AppendAllText(_logPath, line + Environment.NewLine); } catch { }
         }
+    }
+
+    private void ApplyAudioSettings()
+    {
+        if (_player == null) return;
+        try
+        {
+            _player.Volume = _vm.Volume;
+            _player.Mute = _vm.IsMuted;
+        }
+        catch { }
+    }
+
+    private void MuteButton_Click(object sender, RoutedEventArgs e) => _vm.ToggleMute();
+
+    private void CastButton_Click(object sender, RoutedEventArgs e)
+    {
+        _vm.Status = "投放功能待實作（需 CastDialog）";
     }
 
     private void DisposePlayer()

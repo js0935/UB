@@ -10,6 +10,8 @@ public sealed class AppSettings
     public string UbCode { get; set; } = "00000000";
     public string LastToken { get; set; } = string.Empty;
     public string LastTokenNewBase64 { get; set; } = string.Empty;
+    public int Volume { get; set; } = 100;
+    public bool IsMuted { get; set; }
 
     public static string PathOnDisk => System.IO.Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),

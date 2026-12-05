@@ -189,6 +189,55 @@
             </Setter>
         </Style>
 
+        <Style x:Key="VolumeSlider" TargetType="Slider">
+            <Setter Property="Width" Value="88"/>
+            <Setter Property="Height" Value="18"/>
+            <Setter Property="Minimum" Value="0"/>
+            <Setter Property="Maximum" Value="100"/>
+            <Setter Property="SmallChange" Value="5"/>
+            <Setter Property="LargeChange" Value="10"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid>
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="4" CornerRadius="2" Background="{StaticResource AccentBrush}"
+                                                        VerticalAlignment="Center"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="12" Height="12" Focusable="False">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Ellipse Fill="{StaticResource AccentBrush}" Stroke="#04121A" StrokeThickness="1"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="4" CornerRadius="2" Background="#1C2B44"
+                                                        VerticalAlignment="Center"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <Style x:Key="SmallChip" TargetType="Border">
             <Setter Property="Background" Value="#0F2A3A"/>
             <Setter Property="BorderBrush" Value="#1E4A5E"/>
@@ -389,6 +438,45 @@
                         <TextBlock Text="播放" Margin="8,0,0,0" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+
+                <!-- Cast button -->
+                <Button x:Name="CastButton" Style="{StaticResource OutlineButton}" Margin="8,0,0,0" Click="CastButton_Click"
+                        ToolTip="投放至 Chromecast／DLNA 裝置" AutomationProperties.Name="投放">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xEBC6;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                        <TextBlock Text="投放" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <!-- Volume control -->
+                <Border Background="#0A1422" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                        CornerRadius="8" Padding="6,4,8,4" VerticalAlignment="Center" Margin="8,0,0,0"
+                        ToolTip="音量（Ctrl+↑/↓ 調整，M 靜音）">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource IconButton}" Padding="4" Click="MuteButton_Click"
+                                ToolTip="靜音 / 取消靜音（M）" AutomationProperties.Name="靜音按鈕">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="&#xE767;"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                <Setter Property="Text" Value="&#xE74F;"/>
+                                                <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Button>
+                        <Slider Style="{StaticResource VolumeSlider}" Value="{Binding Volume, Mode=TwoWay}"
+                                AutomationProperties.Name="音量"/>
+                        <TextBlock Text="{Binding Volume, StringFormat={}{0}%}" FontSize="10"
+                                   Foreground="{StaticResource TextSecondaryBrush}" MinWidth="30"
+                                   TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                    </StackPanel>
+                </Border>
+
                 <Button Style="{StaticResource OutlineButton}" Command="{Binding SaveSettingsCommand}" Margin="8,0,0,0">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
