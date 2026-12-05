@@ -4,7 +4,7 @@
 !include "FileFunc.nsh"
 
 !define APP_NAME "UpLive 直播電視"
-!define APP_VERSION "1.0.0"
+!define APP_VERSION "1.1.3"
 !define APP_PUBLISHER "js0935"
 !define APP_EXE "UpLive.App.exe"
 !define APP_ID "UpLive.Win"
@@ -22,7 +22,7 @@ BrandingText "${APP_NAME} ${APP_VERSION}"
 ShowInstDetails show
 ShowUninstDetails show
 
-VIProductVersion "1.0.0.0"
+VIProductVersion "1.1.3.0"
 VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "FileDescription" "${APP_NAME} 安裝程式（離線完整版）"
 VIAddVersionKey "FileVersion" "${APP_VERSION}"

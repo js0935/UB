@@ -1,4 +1,4 @@
-# UpLive.Win（MVP）
+﻿# UpLive.Win（MVP）
 
 UPLive APK（`com.ubdata.hdtv` 3.5.7）的 Win11 原生重寫 MVP，範圍只有
 **登入 + 選台 + 播放**。
@@ -6,6 +6,7 @@ UPLive APK（`com.ubdata.hdtv` 3.5.7）的 Win11 原生重寫 MVP，範圍只有
 ## 技術堆疊
 - .NET 8 + WPF
 - LibVLCSharp.WPF + VideoLAN.LibVLC.Windows
+- SharpCaster（Google Cast / Chromecast 投放）
 - 不使用模擬器、不含 Android 相容層
 
 ## 專案結構
@@ -41,17 +42,15 @@ LibVLC 無法自訂任意 HTTP 標頭，因此播放改走本機 `LocalHeaderPro
 ## 介面
 - 繁體中文、深色科技風（Segoe UI Variable / Microsoft JhengHei UI）
 - 分類 / 頻道 / 播放器三欄；欄寬自動貼合文字，不浪費空間
-- 工具列：登入、載入頻道、播放、**投放**、音量、儲存設定，另有登入碼與播放狀態
-- 播放鍵右側有「投放」按鈕，可搜尋同一區域網路內的 Chromecast／DLNA 裝置並切換投放
-- 投放按鈕右側有音量滑桿與靜音按鈕
-- `Ctrl+↑` / `Ctrl+↓` 調整音量、`M` 靜音
-  （音量與靜音狀態存入 `%LOCALAPPDATA%\UpLive.Win\settings.json`，下次啟動沿用）
+- 工具列：登入、載入頻道、播放、投放、音量、儲存設定，另有登入碼與播放狀態
+- 音量控制：喇叭鍵靜音／取消靜音，滑桿即時調整播放音量（0–100），圖示隨音量變化
 - 頻道搜尋、雙擊播放、`↑` / `↓` 切換上一台／下一台
+- 投放（Chromecast）：播放後點播放鍵右側的投放鍵，以 mDNS 搜尋區網的
+  Chromecast／Google TV／Android TV 裝置，從清單手動選一台後把目前頻道投放到電視；
+  會建立一個只在投放期間存在的區網代理，將注入標頭的串流提供給裝置抓取
+  （Google Cast 使用 TLS 控制埠 8009，影音則由裝置直接向代理拉流）
 - `F11` 或播放器右上角 ⤢ 切換全螢幕；全螢幕只顯示視訊，
   以 `Esc`、`F11` 或 `Alt+Enter` 離開
-- 播放器右上角視窗全螢幕圖示 (E9A6) 以約 0.28 秒滑動＋淡出動畫收起工具列與側欄，
-  讓頻道畫面填滿整個視窗（保留視窗邊框、可自由縮放；`Esc`、雙擊畫面或再按還原圖示返回）
-- 視窗全螢幕時頂部列顯示：分類/頻道下拉選單、投放按鈕、音量滑桿、還原按鈕 (E73F)
 - 身分／進階設定收在可展開區塊
 - 應用程式圖示為藍色大寫 U（`tools/make-icon.ps1` 產生）
 
@@ -83,7 +82,7 @@ dotnet run --project .\UpLive.App -c Debug -- --autoplay 333 --fullscreen --log 
 
 # 離線安裝程式（自包含，含 .NET 8 / LibVLC / VC++，安裝時不連網）
 .\build.ps1 installer
-# -> dist\UpLive-Setup-1.0.0.exe
+# -> dist\UpLive-Setup-1.1.3.exe
 ```
 
 `--autoplay <channelId> [--log <path>]` 會記錄 buffering / playing / vout / time，
@@ -91,13 +90,13 @@ dotnet run --project .\UpLive.App -c Debug -- --autoplay 333 --fullscreen --log 
 
 ## 安裝程式（離線完整版）
 - 產生方式：`.\build.ps1 installer`（需要 NSIS 3.x，僅建置時使用）
-- 產出：`dist\UpLive-Setup-1.0.0.exe`（約 68 MB）
+- 產出：`dist\UpLive-Setup-1.1.3.exe`（約 68 MB）
 - 內容：自包含 .NET 8 執行階段、LibVLC 原生程式庫、VC++ 2015-2022 執行檔
   （`msvcp140` / `vcruntime140` 等），全部內嵌於安裝檔，安裝時**不需要連網**，
   也不會下載任何額外元件；安裝後約 270 MB
 - 安裝位置：`%LOCALAPPDATA%\Programs\UpLive`（免系統管理員權限）
 - 介面為繁體中文；可選桌面捷徑；建立開始功能表項目與「應用程式與功能」解除安裝項目
-- 靜默安裝：`UpLive-Setup-1.0.0.exe /S /D=D:\Apps\UpLive`
+- 靜默安裝：`UpLive-Setup-1.1.3.exe /S /D=D:\Apps\UpLive`
 - 靜默解除安裝：`"%LOCALAPPDATA%\Programs\UpLive\Uninstall.exe" /S`
 - 已驗證：靜默安裝 → 啟動 → 播放（`playing`、`vout=1`、時間前進）→ 靜默解除安裝，
   目錄、捷徑與登錄項目皆清除
@@ -111,5 +110,9 @@ dotnet run --project .\UpLive.App -c Debug -- --autoplay 333 --fullscreen --log 
 - HTTPS 播放走正常 TLS 驗證；API 客戶端僅對已知舊主機允許過期／不受信任鏈，
   主機名不符或缺少憑證仍會拒絕
 - `return_type == 5`（YouTube）會偵測並跳過，狀態列顯示原因
+- Chromecast 投放需裝置與電腦同一區網、且 Windows 防火牆放行代理埠；多網卡／VPN
+  環境目前取第一張可用網卡，必要時需手動調整
+- Google Cast 的 mDNS 探索在部分路由器（AP isolation／停用 multicast）下可能找不到
+  裝置；預設媒體接收器（CC1AD845）不支援所有串流格式，HLS（m3u8）支援度最佳
 - DNS / VPN / 語音 / WebRTC 在 MVP 中刻意排除
 - 法務／授權：本專案為逆向相容實作，使用前請確認服務授權

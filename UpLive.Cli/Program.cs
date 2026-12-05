@@ -1,7 +1,9 @@
-﻿using System.Net.Http;
+﻿using System.Net;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using UpLive.Core.Api;
+using UpLive.Core.Chromecast;
 using UpLive.Core.Crypto;
 using UpLive.Core.Identity;
 using UpLive.Core.Models;
@@ -9,7 +11,7 @@ using UpLive.Core.Services;
 
 static int Usage()
 {
-    Console.WriteLine("UpLive.Cli <login|channels|play|selftest|smoke|smokeall|dump|hosts|url> [channelId|url] [--mac ...] [--ubcode ...] [--brand ...] [--model ...] [--model2 ...] [--chipid ...] [--devicevdate ...] [--limit N] [--max N]");
+    Console.WriteLine("UpLive.Cli <login|channels|play|selftest|smoke|smokeall|dump|hosts|url|casttest> [channelId|url] [--mac ...] [--ubcode ...] [--brand ...] [--model ...] [--model2 ...] [--chipid ...] [--devicevdate ...] [--limit N] [--max N]");
     return 2;
 }
 
@@ -164,12 +166,18 @@ try
             if (!string.IsNullOrWhiteSpace(play.ReturnFfToken)) headers["fftoken"] = play.ReturnFfToken;
             if (!string.IsNullOrWhiteSpace(play.ReturnPlayToken)) headers["playtoken"] = play.ReturnPlayToken;
 
-            using var proxy = new LocalHeaderProxy(() => headers, uri =>
-            {
-                var playHost = Uri.TryCreate(play.ReturnUri, UriKind.Absolute, out var pu) ? pu.Host : "";
-                return string.Equals(uri.Host, playHost, StringComparison.OrdinalIgnoreCase) ||
-                       LocalHeaderProxy.IsKnownSensitiveHost(uri.Host);
-            });
+            var lanHost = Array.IndexOf(args, "--lan") >= 0 ? LanAddress.Get()?.ToString() : null;
+            using var proxy = new LocalHeaderProxy(
+                () => headers,
+                uri =>
+                {
+                    var playHost = Uri.TryCreate(play.ReturnUri, UriKind.Absolute, out var pu) ? pu.Host : "";
+                    return string.Equals(uri.Host, playHost, StringComparison.OrdinalIgnoreCase) ||
+                           LocalHeaderProxy.IsKnownSensitiveHost(uri.Host);
+                },
+                port: 0,
+                bindAddress: lanHost != null ? IPAddress.Any : null,
+                publicHost: lanHost);
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
 
             var steps = new List<object>();
@@ -208,7 +216,9 @@ try
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 ok,
+                lanHost,
                 proxyPort = proxy.Port,
+                wrappedUrl = proxy.Wrap(play.ReturnUri),
                 sourceUri = play.ReturnUri,
                 play.ReturnType,
                 play.ReturnFfToken,
@@ -403,6 +413,114 @@ try
             }, json));
             return failCount == 0 ? 0 : 1;
         }
+        case "casttest":
+        {
+            if (args.Length < 2) return Usage();
+            var channelId = args[1];
+            var login = await LoginAndSetSessionAsync();
+            if (login.ReturnCode is not ("99" or "0"))
+            {
+                Console.WriteLine(JsonSerializer.Serialize(new { login.ReturnCode, login.ReturnTxt, meaning = UpLiveErrorCodes.Describe(login.ReturnCode) }, json));
+                return 1;
+            }
+
+            var play = await api.GetPlayUrlAsync(channelId, 0);
+            if (string.IsNullOrWhiteSpace(play.ReturnUri))
+            {
+                Console.WriteLine(JsonSerializer.Serialize(new { play.ReturnCode, play.ReturnTxt, meaning = UpLiveErrorCodes.Describe(play.ReturnCode) }, json));
+                return 1;
+            }
+
+            var tokenNew = LiveAesUtils.EncryptToBase64(login.Token, LiveAesUtils.SignSalt);
+            var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/76.0.3809.132 Safari/537.37",
+                ["FLAVOR"] = identity.Flavor,
+                ["VERSION_NAME"] = identity.VersionName,
+                ["APPLICATION_ID"] = identity.ApplicationId,
+                ["Trace_Id"] = Guid.NewGuid().ToString(),
+                ["Authorization"] = tokenNew,
+            };
+            if (!string.IsNullOrWhiteSpace(play.ReturnFfToken)) headers["fftoken"] = play.ReturnFfToken;
+            if (!string.IsNullOrWhiteSpace(play.ReturnPlayToken)) headers["playtoken"] = play.ReturnPlayToken;
+
+            var lan = LanAddress.Get();
+            if (lan == null)
+            {
+                Console.WriteLine(JsonSerializer.Serialize(new { ok = false, error = "no LAN IPv4 address" }, json));
+                return 1;
+            }
+
+            var logs = new List<string>();
+            using var proxy = new LocalHeaderProxy(
+                () => headers,
+                uri =>
+                {
+                    var playHost = Uri.TryCreate(play.ReturnUri, UriKind.Absolute, out var pu) ? pu.Host : "";
+                    return string.Equals(uri.Host, playHost, StringComparison.OrdinalIgnoreCase) ||
+                           LocalHeaderProxy.IsKnownSensitiveHost(uri.Host);
+                },
+                port: 0,
+                bindAddress: IPAddress.Any,
+                publicHost: lan.ToString());
+            proxy.Log = m => logs.Add("proxy: " + m);
+
+            var (contentType, live) = GuessStream(play.ReturnUri);
+            var wrapped = proxy.Wrap(play.ReturnUri);
+
+            var devices = await ChromecastDiscovery.DiscoverAsync(TimeSpan.FromSeconds(8));
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                lan = lan.ToString(),
+                sourceUri = play.ReturnUri,
+                wrappedUrl = wrapped,
+                contentType,
+                live,
+                devices = devices.Select(d => new { d.Name, d.Endpoint, d.Model }).ToArray()
+            }, json));
+
+            var devicePreference = Get("--device");
+            var device = devicePreference != null
+                ? devices.FirstOrDefault(d => d.Name.Contains(devicePreference, StringComparison.OrdinalIgnoreCase))
+                : devices.FirstOrDefault();
+            device ??= devices.FirstOrDefault();
+            if (device == null)
+            {
+                Console.WriteLine(JsonSerializer.Serialize(new { ok = false, error = "no cast devices discovered" }, json));
+                return 1;
+            }
+
+            var controller = new ChromecastController { Log = m => logs.Add("cast: " + m) };
+            var castOk = false;
+            string? castError = null;
+            try
+            {
+                await controller.PlayAsync(device, wrapped, device.Name, contentType, live);
+                await Task.Delay(4000);
+                castOk = true;
+            }
+            catch (Exception ex)
+            {
+                castError = ex.Message;
+                logs.Add("ERROR: " + ex);
+            }
+            finally
+            {
+                try { await controller.StopAsync(); } catch { }
+                await controller.DisposeAsync();
+                await Task.Delay(1000);
+            }
+
+            Console.WriteLine(JsonSerializer.Serialize(new
+            {
+                ok = castOk,
+                device = device.Name,
+                error = castError,
+                proxyPort = proxy.Port,
+                logs
+            }, json));
+            return castOk ? 0 : 1;
+        }
         default:
             return Usage();
     }
@@ -456,6 +574,22 @@ static async Task<ProbeResult> ProbeAsync(HttpClient http, LocalHeaderProxy prox
     var buf = new byte[65536];
     var read = await rs.ReadAsync(buf);
     return new ProbeResult(status is 200 or 206 && read > 0, $"segment {status} {resp.Content.Headers.ContentType} read={read}");
+}
+
+static (string ContentType, bool Live) GuessStream(string url)
+{
+    var path = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath : url;
+    return Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".m3u8" => ("application/x-mpegURL", true),
+        ".mpd" => ("application/dash+xml", true),
+        ".mp4" or ".m4v" => ("video/mp4", false),
+        ".webm" => ("video/webm", false),
+        ".mp3" => ("audio/mpeg", false),
+        ".aac" => ("audio/aac", false),
+        ".ts" => ("video/mp2t", true),
+        _ => ("application/x-mpegURL", true),
+    };
 }
 
 static string? FirstUri(string playlist)

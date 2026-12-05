@@ -1,4 +1,6 @@
-﻿using System.IO;
+﻿using System.Collections.ObjectModel;
+using System.IO;
+using System.Net;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -6,9 +8,9 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media.Animation;
 using LibVLCSharp.Shared;
-using LibVLCSharp.Shared.Structures;
 using UpLive.App.Animation;
 using UpLive.App.ViewModels;
+using UpLive.Core.Chromecast;
 using UpLive.Core.Services;
 
 namespace UpLive.App;
@@ -41,18 +43,37 @@ public partial class MainWindow : Window
     private WindowState _savedWindowState = WindowState.Normal;
     private ResizeMode _savedResizeMode = ResizeMode.CanResize;
 
+    private LocalHeaderProxy? _castProxy;
+    private ChromecastDevice? _castTarget;
+    private ChromecastController? _castController;
+    private CancellationTokenSource? _discoveryCts;
+    private bool _castDiscovering;
+    private readonly ObservableCollection<ChromecastDevice> _castDevices = new();
+
+    private int _volume = 80;
+    private int _lastVolume = 80;
+    private bool _muted;
+
     public MainWindow()
     {
         InitializeComponent();
+        CastDeviceList.ItemsSource = _castDevices;
         var workArea = SystemParameters.WorkArea;
         Width = Math.Min(Width, workArea.Width);
         Height = Math.Min(Height, workArea.Height);
         _vm = new MainViewModel();
         DataContext = _vm;
         _vm.PlayRequested += OnPlayRequested;
-        _vm.AudioChanged += ApplyAudioSettings;
         Loaded += MainWindow_Loaded;
-        Closed += (_, _) => { _vm.PlayRequested -= OnPlayRequested; _vm.AudioChanged -= ApplyAudioSettings; _vm.Dispose(); DisposePlayer(); };
+        Closed += (_, _) =>
+        {
+            _vm.PlayRequested -= OnPlayRequested;
+            try { _discoveryCts?.Cancel(); _discoveryCts?.Dispose(); } catch { }
+            _ = _castController?.DisconnectAsync();
+            _vm.Dispose();
+            DisposePlayer();
+            DisposeCastProxy();
+        };
     }
 
     protected override void OnSourceInitialized(EventArgs e)
@@ -97,7 +118,7 @@ public partial class MainWindow : Window
             _libVlc = new LibVLC(enableDebugLogs: false);
             _player = new MediaPlayer(_libVlc);
             VideoView.MediaPlayer = _player;
-            ApplyAudioSettings();
+            ApplyVolume();
             _proxy = new LocalHeaderProxy(() => _vm.GetPlaybackHeaders(), uri => _vm.IsSensitivePlaybackHost(uri));
             _vm.Status += $"　·　代理埠 {_proxy.Port}";
             var wa = SystemParameters.WorkArea;
@@ -177,7 +198,294 @@ public partial class MainWindow : Window
             _vm.PlayCommand.Execute(null);
     }
 
+    // ---- Chromecast 投放 ---------------------------------------------------
+
+    private async void CastButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (CastPopup.IsOpen)
+        {
+            CastPopup.IsOpen = false;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_vm.PlayUrl))
+        {
+            _vm.Status = "請先播放頻道再投放";
+            return;
+        }
+
+        CastStopButton.Visibility = _castTarget != null ? Visibility.Visible : Visibility.Collapsed;
+        CastPopup.IsOpen = true;
+        await DiscoverCastDevicesAsync();
+    }
+
+    private async void CastRescan_Click(object sender, RoutedEventArgs e) => await DiscoverCastDevicesAsync();
+
+    private async void CastDeviceList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (CastDeviceList.SelectedItem is not ChromecastDevice device) return;
+        CastDeviceList.SelectedItem = null;
+        CastPopup.IsOpen = false;
+        await CastToDeviceAsync(device);
+    }
+
+    private async void CastStop_Click(object sender, RoutedEventArgs e)
+    {
+        CastPopup.IsOpen = false;
+        await StopCastAsync();
+    }
+
+    private async Task DiscoverCastDevicesAsync()
+    {
+        if (_castDiscovering) return;
+        _castDiscovering = true;
+
+        try { _discoveryCts?.Cancel(); } catch { }
+        _discoveryCts?.Dispose();
+        _discoveryCts = new CancellationTokenSource();
+        var token = _discoveryCts.Token;
+
+        _castDevices.Clear();
+        CastEmptyText.Text = "附近沒有 Chromecast 裝置";
+        CastEmptyText.Visibility = Visibility.Collapsed;
+        CastBusyText.Text = "搜尋中…";
+        CastBusyText.Visibility = Visibility.Visible;
+
+        try
+        {
+            IReadOnlyList<ChromecastDevice> found;
+            try
+            {
+                found = await ChromecastDiscovery.DiscoverAsync(TimeSpan.FromSeconds(4), token);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                CastBusyText.Text = "搜尋失敗";
+                CastEmptyText.Text = $"搜尋失敗：{ex.Message}";
+                CastEmptyText.Visibility = Visibility.Visible;
+                return;
+            }
+
+            if (token.IsCancellationRequested) return;
+
+            foreach (var device in found) _castDevices.Add(device);
+            CastBusyText.Text = found.Count == 0 ? "找不到裝置" : $"找到 {found.Count} 台";
+            CastEmptyText.Visibility = found.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally
+        {
+            _castDiscovering = false;
+        }
+    }
+
+    private async Task CastToDeviceAsync(ChromecastDevice device)
+    {
+        if (string.IsNullOrWhiteSpace(_vm.PlayUrl))
+        {
+            _vm.Status = "請先播放頻道再投放";
+            return;
+        }
+
+        var lan = LanAddress.Get();
+        if (lan == null)
+        {
+            _vm.Status = "找不到區網 IP，無法投放至電視";
+            return;
+        }
+
+        EnsureCastLog();
+
+        try
+        {
+            DisposeCastProxy();
+            DisposeCastController();
+
+            _castProxy = new LocalHeaderProxy(
+                () => _vm.GetPlaybackHeaders(),
+                uri => _vm.IsSensitivePlaybackHost(uri),
+                port: 0,
+                bindAddress: IPAddress.Any,
+                publicHost: lan.ToString());
+            _castProxy.Log = msg => Log("cast-proxy: " + msg);
+
+            var lanUrl = _castProxy.Wrap(_vm.PlayUrl);
+            var (contentType, live) = DescribeStream(_vm.PlayUrl);
+            var baseUrl = $"http://{lan}:{_castProxy.Port}";
+
+            Log($"cast: device={device.Name} endpoint={device.Endpoint}");
+            Log($"cast: lanUrl={lanUrl} contentType={contentType} live={live}");
+
+            _vm.Status = $"投放至「{device.Name}」…";
+            var controller = new ChromecastController { Log = msg => Log("cast: " + msg) };
+            _castController = controller;
+            await controller.PlayAsync(device, lanUrl, device.Name, contentType, live);
+
+            _castTarget = device;
+            _vm.Status = $"已投放至「{device.Name}」· {baseUrl}";
+            Log($"cast: success {device.Name} via {baseUrl}");
+            UpdateCastIndicator();
+        }
+        catch (Exception ex)
+        {
+            Log($"cast: FAILED {ex}");
+            _vm.Status = $"投放失敗：{ex.Message}";
+            DisposeCastProxy();
+            DisposeCastController();
+            _castTarget = null;
+            UpdateCastIndicator();
+        }
+    }
+
+    /// <summary>Ensures cast diagnostics are written to a stable log file.</summary>
+    private void EnsureCastLog()
+    {
+        if (_logPath != null) return;
+        try
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "UpLive.Win");
+            Directory.CreateDirectory(dir);
+            _logPath = Path.Combine(dir, "cast.log");
+        }
+        catch
+        {
+            // Logging is best effort only.
+        }
+    }
+
+    private async Task StopCastAsync()
+    {
+        _castTarget = null;
+        var controller = _castController;
+        _castController = null;
+        if (controller != null)
+        {
+            try { await controller.StopAsync(); } catch { }
+            try { await controller.DisposeAsync(); } catch { }
+        }
+
+        DisposeCastProxy();
+        UpdateCastIndicator();
+        _vm.Status = "已停止投放";
+    }
+
+    private void UpdateCastIndicator()
+    {
+        if (_castTarget != null)
+        {
+            CastButton.ToolTip = $"投放中：{_castTarget.Name}（點擊管理）";
+            CastButton.Foreground = (System.Windows.Media.Brush)FindResource("AccentBrush");
+        }
+        else
+        {
+            CastButton.ToolTip = "投放至電視（Chromecast）";
+            CastButton.ClearValue(Control.ForegroundProperty);
+        }
+    }
+
+    private void DisposeCastProxy()
+    {
+        _castProxy?.Dispose();
+        _castProxy = null;
+    }
+
+    private void DisposeCastController()
+    {
+        var controller = _castController;
+        _castController = null;
+        if (controller != null)
+            _ = controller.DisposeAsync();
+    }
+
+    /// <summary>Guesses the Cast media MIME type / stream type from the source URL.</summary>
+    private static (string ContentType, bool Live) DescribeStream(string url)
+    {
+        var path = Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.AbsolutePath : url;
+        return Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".m3u8" => ("application/x-mpegURL", true),
+            ".mpd" => ("application/dash+xml", true),
+            ".mp4" or ".m4v" => ("video/mp4", false),
+            ".webm" => ("video/webm", false),
+            ".mp3" => ("audio/mpeg", false),
+            ".aac" => ("audio/aac", false),
+            ".ts" => ("video/mp2t", true),
+            _ => ("application/x-mpegURL", true), // 直播頻道多為 HLS
+        };
+    }
+
+    // ---- 音量控制 ---------------------------------------------------------
+
+    private void VolumeButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_muted || _volume <= 0)
+        {
+            var restore = _lastVolume > 0 ? _lastVolume : 80;
+            if (VolumeSlider.Value <= 0)
+            {
+                VolumeSlider.Value = restore;
+            }
+            else
+            {
+                _muted = false;
+                _volume = (int)Math.Round(VolumeSlider.Value);
+                ApplyVolume();
+                UpdateVolumeIcon();
+            }
+        }
+        else
+        {
+            _lastVolume = _volume;
+            VolumeSlider.Value = 0;
+        }
+    }
+
+    private void VolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        _volume = (int)Math.Round(e.NewValue);
+        if (_volume > 0)
+        {
+            _muted = false;
+            _lastVolume = _volume;
+        }
+        else
+        {
+            _muted = true;
+        }
+
+        ApplyVolume();
+        UpdateVolumeIcon();
+    }
+
+    private void ApplyVolume()
+    {
+        if (_player != null)
+        {
+            try { _player.Volume = _muted ? 0 : _volume; }
+            catch { /* 播放器尚未就緒。 */ }
+        }
+
+        if (VolumeText != null)
+            VolumeText.Text = (_muted ? 0 : _volume).ToString();
+    }
+
+    private void UpdateVolumeIcon()
+    {
+        if (VolumeIcon == null) return;
+        VolumeIcon.Text = _muted || _volume <= 0 ? "\uE74F"   // 靜音
+            : _volume <= 33 ? "\uE993"                        // 音量 1
+            : _volume <= 66 ? "\uE994"                        // 音量 2
+            : "\uE995";                                       // 音量 3
+    }
+
     private void FullscreenButton_Click(object sender, RoutedEventArgs e) => ToggleFullscreen("button");
+
+    private void WindowFullscreenButton_Click(object sender, RoutedEventArgs e) => ToggleWindowFullscreen("button");
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -234,170 +542,6 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void ToggleFullscreen(string source = "api")
-    {
-        if (_isTransitioning) return;
-        if (_isFullscreen) ExitFullscreen(source);
-        else if (_isWindowFullscreen) ExitWindowFullscreen(source);
-        else EnterFullscreen(source);
-    }
-
-    private void EnterFullscreen(string source = "api")
-    {
-        if (_isFullscreen || _isTransitioning) return;
-        _isWindowFullscreen = false;
-        _isFullscreen = true;
-        _savedWindowStyle = WindowStyle;
-        _savedWindowState = WindowState;
-        _savedResizeMode = ResizeMode;
-
-        ApplyImmersiveLayout(true, hidePlayerHeader: true);
-        UpdateWindowFullscreenButton();
-
-        WindowState = WindowState.Normal;
-        WindowStyle = WindowStyle.None;
-        ResizeMode = ResizeMode.NoResize;
-        WindowState = WindowState.Maximized;
-        Log($"fullscreen:enter source={source}");
-        LogFullscreenGeometry();
-    }
-
-    private void ExitFullscreen(string source = "api")
-    {
-        if (!_isFullscreen) return;
-        _isFullscreen = false;
-
-        WindowState = WindowState.Normal;
-        WindowStyle = _savedWindowStyle;
-        ResizeMode = _savedResizeMode;
-
-        ApplyImmersiveLayout(false, hidePlayerHeader: false);
-
-        WindowState = _savedWindowState;
-        UpdateWindowFullscreenButton();
-        TryApplyDarkTitleBar();
-        Log($"fullscreen:exit source={source}");
-    }
-
-    /// <summary>
-    /// Hides the surrounding chrome so the player fills the window. True fullscreen and
-    /// window fullscreen share this layout; only the window frame differs between them.
-    /// </summary>
-    private void ApplyImmersiveLayout(bool immersive, bool hidePlayerHeader)
-    {
-        if (immersive)
-        {
-            HeaderRow.Visibility = Visibility.Collapsed;
-            ToolbarCard.Visibility = Visibility.Collapsed;
-            SettingsExpander.Visibility = Visibility.Collapsed;
-            FooterRow.Visibility = Visibility.Collapsed;
-            CategoryColumn.MinWidth = 0;
-            CategoryColumn.Width = new GridLength(0);
-            GapColumn1.Width = new GridLength(0);
-            ChannelColumn.MinWidth = 0;
-            ChannelColumn.Width = new GridLength(0);
-            GapColumn2.Width = new GridLength(0);
-            ContentGrid.Margin = new Thickness(0);
-            PlayerCard.CornerRadius = new CornerRadius(0);
-            PlayerCard.BorderThickness = new Thickness(0);
-            PlayerHeader.Visibility = hidePlayerHeader ? Visibility.Collapsed : Visibility.Visible;
-            PlayerSourceRow.Visibility = Visibility.Collapsed;
-            AccentLine.Visibility = Visibility.Collapsed;
-            VideoHost.Margin = new Thickness(0);
-            VideoHost.CornerRadius = new CornerRadius(0);
-            VideoHost.BorderThickness = new Thickness(0);
-            VideoHost.Background = System.Windows.Media.Brushes.Black;
-            return;
-        }
-
-        HeaderRow.Visibility = Visibility.Visible;
-        ToolbarCard.Visibility = Visibility.Visible;
-        SettingsExpander.Visibility = Visibility.Visible;
-        FooterRow.Visibility = Visibility.Visible;
-        CategoryColumn.MinWidth = 130;
-        ChannelColumn.MinWidth = 160;
-        CategoryColumn.Width = GridLength.Auto;
-        ChannelColumn.Width = GridLength.Auto;
-        GapColumn1.Width = new GridLength(12);
-        GapColumn2.Width = new GridLength(12);
-        ContentGrid.Margin = new Thickness(20, 0, 20, 12);
-        PlayerCard.CornerRadius = new CornerRadius(12);
-        PlayerCard.BorderThickness = new Thickness(1);
-        PlayerHeader.Visibility = Visibility.Visible;
-        PlayerSourceRow.Visibility = Visibility.Visible;
-        AccentLine.Visibility = Visibility.Visible;
-        VideoHost.Margin = new Thickness(14, 0, 14, 0);
-        VideoHost.CornerRadius = new CornerRadius(8);
-        VideoHost.BorderThickness = new Thickness(1);
-        VideoHost.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x04, 0x07, 0x0D));
-    }
-
-    private void LogFullscreenGeometry()
-    {
-        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
-        timer.Tick += (_, _) =>
-        {
-            timer.Stop();
-            Log($"fullscreen:geometry state={WindowState} style={WindowStyle} actual={ActualWidth:0}x{ActualHeight:0} left={Left:0} top={Top:0}");
-        };
-        timer.Start();
-    }
-
-    private void VideoHost_SizeChanged(object sender, SizeChangedEventArgs e)
-    {
-        if (_isFullscreen || _isWindowFullscreen)
-        {
-            VideoView.ClearValue(FrameworkElement.WidthProperty);
-            VideoView.ClearValue(FrameworkElement.HeightProperty);
-            VideoView.VerticalAlignment = VerticalAlignment.Stretch;
-            return;
-        }
-
-        var w = VideoHost.ActualWidth - VideoHost.BorderThickness.Left - VideoHost.BorderThickness.Right;
-        var h = VideoHost.ActualHeight - VideoHost.BorderThickness.Top - VideoHost.BorderThickness.Bottom;
-        if (w <= 0 || h <= 0) return;
-
-        VideoView.Width = double.NaN;
-        VideoView.Height = Math.Min(h, w * 9.0 / 16.0);
-        VideoView.VerticalAlignment = VerticalAlignment.Center;
-    }
-
-    private static string? GetArg(string[] args, string name)
-    {
-        var i = Array.IndexOf(args, name);
-        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
-    }
-
-    private void Log(string message)
-    {
-        if (_logPath == null) return;
-        var line = $"{DateTime.Now:HH:mm:ss.fff} {message}";
-        lock (_logLock)
-        {
-            try { File.AppendAllText(_logPath, line + Environment.NewLine); } catch { }
-        }
-    }
-
-    private void ApplyAudioSettings()
-    {
-        if (_player == null) return;
-        try
-        {
-            _player.Volume = _vm.Volume;
-            _player.Mute = _vm.IsMuted;
-        }
-        catch { }
-    }
-
-    private void MuteButton_Click(object sender, RoutedEventArgs e) => _vm.ToggleMute();
-
-    private void CastButton_Click(object sender, RoutedEventArgs e)
-    {
-        _vm.Status = "投放功能待實作（需 CastDialog）";
-    }
-
-    private void WindowFullscreenButton_Click(object sender, RoutedEventArgs e) => ToggleWindowFullscreen("button");
-
     private void ToggleWindowFullscreen(string source = "api")
     {
         if (_isTransitioning) return;
@@ -431,9 +575,6 @@ public partial class MainWindow : Window
         SettingsExpander.Height = _savedSettingsHeight;
         FooterRow.Height = _savedFooterHeight;
         PlayerSourceRow.Height = _savedSourceHeight;
-
-        // Show window-fullscreen top bar
-        WindowFullscreenTopBar.Visibility = Visibility.Visible;
 
         var duration = new Duration(TimeSpan.FromMilliseconds(280));
         var storyboard = new Storyboard();
@@ -529,9 +670,6 @@ public partial class MainWindow : Window
         _isWindowFullscreen = false;
         _isTransitioning = true;
         UpdateWindowFullscreenButton();
-
-        // Hide window-fullscreen top bar
-        WindowFullscreenTopBar.Visibility = Visibility.Collapsed;
 
         HeaderRow.Visibility = Visibility.Visible;
         ToolbarCard.Visibility = Visibility.Visible;
@@ -679,28 +817,163 @@ public partial class MainWindow : Window
     {
         if (WindowFullscreenButtonIcon == null) return;
         // E9A6 = FitPage (enter), E73F = BackToWindow (restore).
-        var icon = _isWindowFullscreen ? "\uE73F" : "\uE9A6";
-        WindowFullscreenButtonIcon.Text = icon;
-        if (TopBarWindowFullscreenButtonIcon != null)
-            TopBarWindowFullscreenButtonIcon.Text = icon;
+        WindowFullscreenButtonIcon.Text = _isWindowFullscreen ? "\uE73F" : "\uE9A6";
         if (_isWindowFullscreen)
-        {
             WindowFullscreenButton.Foreground = (System.Windows.Media.Brush)FindResource("AccentBrush");
-            if (TopBarWindowFullscreenButton != null)
-                TopBarWindowFullscreenButton.Foreground = (System.Windows.Media.Brush)FindResource("AccentBrush");
-        }
         else
-        {
             WindowFullscreenButton.ClearValue(System.Windows.Controls.Control.ForegroundProperty);
-            if (TopBarWindowFullscreenButton != null)
-                TopBarWindowFullscreenButton.ClearValue(System.Windows.Controls.Control.ForegroundProperty);
-        }
-        var toolTip = _isWindowFullscreen
+        WindowFullscreenButton.ToolTip = _isWindowFullscreen
             ? "還原一般視窗（Esc）"
             : "視窗全螢幕：頻道畫面填滿這個視窗（Esc 還原）";
-        WindowFullscreenButton.ToolTip = toolTip;
-        if (TopBarWindowFullscreenButton != null)
-            TopBarWindowFullscreenButton.ToolTip = toolTip;
+    }
+
+    private void ToggleFullscreen(string source = "api")
+    {
+        if (_isTransitioning) return;
+        if (_isFullscreen) ExitFullscreen(source);
+        else EnterFullscreen(source);
+    }
+
+    private void EnterFullscreen(string source = "api")
+    {
+        if (_isFullscreen || _isTransitioning) return;
+        _isWindowFullscreen = false;
+        _isFullscreen = true;
+        _savedWindowStyle = WindowStyle;
+        _savedWindowState = WindowState;
+        _savedResizeMode = ResizeMode;
+
+        ApplyImmersiveLayout(true, hidePlayerHeader: true);
+        UpdateWindowFullscreenButton();
+
+        WindowState = WindowState.Normal;
+        WindowStyle = WindowStyle.None;
+        ResizeMode = ResizeMode.NoResize;
+        WindowState = WindowState.Maximized;
+        Log($"fullscreen:enter source={source}");
+        LogFullscreenGeometry();
+    }
+
+    private void ExitFullscreen(string source = "api")
+    {
+        if (!_isFullscreen) return;
+        _isFullscreen = false;
+
+        WindowState = WindowState.Normal;
+        WindowStyle = _savedWindowStyle;
+        ResizeMode = _savedResizeMode;
+
+        ApplyImmersiveLayout(false, hidePlayerHeader: false);
+
+        WindowState = _savedWindowState;
+        UpdateWindowFullscreenButton();
+        TryApplyDarkTitleBar();
+        Log($"fullscreen:exit source={source}");
+    }
+
+    /// <summary>
+    /// Hides the surrounding chrome so the player fills the window. True fullscreen and
+    /// window fullscreen share this layout; only the window frame differs between them.
+    /// </summary>
+    private void ApplyImmersiveLayout(bool immersive, bool hidePlayerHeader)
+    {
+        if (immersive)
+        {
+            HeaderRow.Visibility = Visibility.Collapsed;
+            ToolbarCard.Visibility = Visibility.Collapsed;
+            SettingsExpander.Visibility = Visibility.Collapsed;
+            FooterRow.Visibility = Visibility.Collapsed;
+            CategoryColumn.MinWidth = 0;
+            CategoryColumn.Width = new GridLength(0);
+            GapColumn1.Width = new GridLength(0);
+            ChannelColumn.MinWidth = 0;
+            ChannelColumn.Width = new GridLength(0);
+            GapColumn2.Width = new GridLength(0);
+            ContentGrid.Margin = new Thickness(0);
+            PlayerCard.CornerRadius = new CornerRadius(0);
+            PlayerCard.BorderThickness = new Thickness(0);
+            PlayerHeader.Visibility = hidePlayerHeader ? Visibility.Collapsed : Visibility.Visible;
+            PlayerSourceRow.Visibility = Visibility.Collapsed;
+            AccentLine.Visibility = Visibility.Collapsed;
+            VideoHost.Margin = new Thickness(0);
+            VideoHost.CornerRadius = new CornerRadius(0);
+            VideoHost.BorderThickness = new Thickness(0);
+            VideoHost.Background = System.Windows.Media.Brushes.Black;
+            return;
+        }
+
+        HeaderRow.Visibility = Visibility.Visible;
+        ToolbarCard.Visibility = Visibility.Visible;
+        SettingsExpander.Visibility = Visibility.Visible;
+        FooterRow.Visibility = Visibility.Visible;
+        CategoryColumn.MinWidth = 130;
+        CategoryColumn.Width = GridLength.Auto;
+        GapColumn1.Width = new GridLength(12);
+        ChannelColumn.MinWidth = 160;
+        ChannelColumn.Width = GridLength.Auto;
+        GapColumn2.Width = new GridLength(12);
+        ContentGrid.Margin = new Thickness(20, 0, 20, 12);
+        PlayerCard.CornerRadius = new CornerRadius(12);
+        PlayerCard.BorderThickness = new Thickness(1);
+        PlayerHeader.Visibility = Visibility.Visible;
+        PlayerSourceRow.Visibility = Visibility.Visible;
+        AccentLine.Visibility = Visibility.Visible;
+        VideoHost.Margin = new Thickness(14, 0, 14, 0);
+        VideoHost.CornerRadius = new CornerRadius(8);
+        VideoHost.BorderThickness = new Thickness(1);
+        VideoHost.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x04, 0x07, 0x0D));
+    }
+
+    private void LogFullscreenGeometry()
+    {
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            Log($"fullscreen:geometry state={WindowState} style={WindowStyle} actual={ActualWidth:0}x{ActualHeight:0} left={Left:0} top={Top:0}");
+        };
+        timer.Start();
+    }
+
+    private void VideoHost_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (_isFullscreen || _isWindowFullscreen)
+        {
+            VideoView.ClearValue(FrameworkElement.WidthProperty);
+            VideoView.ClearValue(FrameworkElement.HeightProperty);
+            VideoView.VerticalAlignment = VerticalAlignment.Stretch;
+            return;
+        }
+
+        var w = VideoHost.ActualWidth - VideoHost.BorderThickness.Left - VideoHost.BorderThickness.Right;
+        var h = VideoHost.ActualHeight - VideoHost.BorderThickness.Top - VideoHost.BorderThickness.Bottom;
+        if (w <= 0 || h <= 0) return;
+
+        VideoView.Width = double.NaN;
+        VideoView.Height = Math.Min(h, w * 9.0 / 16.0);
+        VideoView.VerticalAlignment = VerticalAlignment.Center;
+    }
+
+    private static string? GetArg(string[] args, string name)
+    {
+        var i = Array.IndexOf(args, name);
+        return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+    }
+
+    private void Log(string message)
+    {
+        if (_logPath == null) return;
+        var line = $"{DateTime.Now:HH:mm:ss.fff} {message}";
+        lock (_logLock)
+        {
+            try
+            {
+                var dir = Path.GetDirectoryName(_logPath);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                File.AppendAllText(_logPath, line + Environment.NewLine);
+            }
+            catch { }
+        }
     }
 
     private void DisposePlayer()

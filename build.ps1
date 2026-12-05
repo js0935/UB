@@ -50,6 +50,8 @@ switch ($Task) {
     Prune-LibVlc $dist
   }
   'publish-sc' {
+    # Start from a clean folder so stale framework/package DLLs never leak into the installer.
+    if (Test-Path $dist) { Remove-Item $dist -Recurse -Force }
     dotnet publish .\UpLive.App\UpLive.App.csproj -c Release -r win-x64 --self-contained true
     Prune-LibVlc $dist
     Copy-VcRuntime $dist

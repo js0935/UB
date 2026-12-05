@@ -18,9 +18,72 @@ public sealed class LocalHeaderProxyTests
 
         var wrappedHttp = proxy.Wrap("http://example.com/a.m3u8?x=1");
         var wrappedHttps = proxy.Wrap("https://example.com/a.m3u8");
-        Assert.StartsWith($"http://127.0.0.1:{proxy.Port}/http://example.com/a.m3u8", wrappedHttp);
-        Assert.Equal($"http://127.0.0.1:{proxy.Port}/https://example.com/a.m3u8", wrappedHttps);
+        Assert.StartsWith($"http://127.0.0.1:{proxy.Port}/p/", wrappedHttp);
+        Assert.StartsWith($"http://127.0.0.1:{proxy.Port}/p/", wrappedHttps);
         Assert.Equal(wrappedHttps, proxy.Wrap(wrappedHttps)); // no double wrap
+    }
+
+    [Fact]
+    public void Wrap_UsesConfiguredPublicHost_AndAvoidsDoubleSlashes()
+    {
+        using var proxy = new LocalHeaderProxy(
+            () => new Dictionary<string, string>(),
+            allowSensitive: null,
+            port: 0,
+            bindAddress: IPAddress.Loopback,
+            publicHost: "10.0.0.5");
+
+        var wrapped = proxy.Wrap("https://example.com/a.m3u8");
+        Assert.StartsWith($"http://10.0.0.5:{proxy.Port}/p/", wrapped);
+
+        // The path handed to cast receivers must not contain another embedded "http://".
+        var path = new Uri(wrapped).AbsolutePath;
+        Assert.DoesNotContain("//", path);
+
+        // Wrapping an already-wrapped public-host URL must not double wrap.
+        Assert.Equal(wrapped, proxy.Wrap(wrapped));
+    }
+
+    [Fact]
+    public void Wrap_RoundTripsToOriginalUrl()
+    {
+        using var proxy = new LocalHeaderProxy(
+            () => new Dictionary<string, string>(),
+            allowSensitive: null,
+            port: 0,
+            bindAddress: IPAddress.Loopback,
+            publicHost: "10.0.0.5");
+
+        const string original = "https://vip.example.com/live/m3u8/333/abc/playlist.m3u8?token=a&x=1";
+        var path = new Uri(proxy.Wrap(original)).AbsolutePath;
+        var encoded = path[3..];
+        var b64 = encoded.Replace('-', '+').Replace('_', '/');
+        b64 = (b64.Length % 4) switch { 2 => b64 + "==", 3 => b64 + "=", _ => b64 };
+        Assert.Equal(original, Encoding.UTF8.GetString(Convert.FromBase64String(b64)));
+    }
+
+    [Fact]
+    public async Task Proxy_BoundToAny_StillServesOverLoopback()
+    {
+        using var server = new TestServer();
+        server.Map("/p.m3u8", (req, res) =>
+        {
+            res.ContentType = "application/vnd.apple.mpegurl";
+            Write(res, "#EXTM3U\n#EXTINF:4.0,\nseg.ts\n#EXT-X-ENDLIST\n");
+        });
+
+        // Simulates the cast proxy: listens on all interfaces, hands out the LAN host.
+        using var proxy = new LocalHeaderProxy(
+            () => new Dictionary<string, string>(),
+            allowSensitive: null,
+            port: 0,
+            bindAddress: IPAddress.Any,
+            publicHost: "127.0.0.1");
+
+        using var http = new HttpClient();
+        var text = await http.GetStringAsync(proxy.Wrap(server.Url("/p.m3u8")));
+        Assert.Contains("#EXTM3U", text);
+        Assert.Contains(proxy.Wrap(server.Url("/seg.ts")), text);
     }
 
     [Fact]
@@ -55,10 +118,10 @@ public sealed class LocalHeaderProxyTests
         using var http = new HttpClient();
         var text = await http.GetStringAsync(proxy.Wrap(server.Url("/live/playlist.m3u8")));
 
-        Assert.Contains($"http://127.0.0.1:{proxy.Port}/http://127.0.0.1:{server.Port}/live/seg1.ts", text);
-        Assert.Contains($"http://127.0.0.1:{proxy.Port}/http://cdn.example.com/abs.ts", text);
-        Assert.Contains($"http://127.0.0.1:{proxy.Port}/https://cdn.example.com/secure.ts", text);
-        Assert.Contains($"URI=\"http://127.0.0.1:{proxy.Port}/https://keys.example.com/k.bin\"", text);
+        Assert.Contains(proxy.Wrap(server.Url("/live/seg1.ts")), text);
+        Assert.Contains(proxy.Wrap("http://cdn.example.com/abs.ts"), text);
+        Assert.Contains(proxy.Wrap("https://cdn.example.com/secure.ts"), text);
+        Assert.Contains($"URI=\"{proxy.Wrap("https://keys.example.com/k.bin")}\"", text);
 
         // The listener captured the injected headers on the playlist request.
         Assert.Equal("secret-token", server.LastRequestHeaders["Authorization"]);
@@ -85,7 +148,42 @@ public sealed class LocalHeaderProxyTests
         using var http = new HttpClient();
         var text = await http.GetStringAsync(proxy.Wrap(server.Url("/start")));
 
-        Assert.Contains($"http://127.0.0.1:{proxy.Port}/http://127.0.0.1:{server.Port}/final/seg.ts", text);
+        Assert.Contains(proxy.Wrap($"http://127.0.0.1:{server.Port}/final/seg.ts"), text);
+    }
+
+    [Fact]
+    public async Task Proxy_AcceptsLegacyEmbeddedUrl()
+    {
+        using var server = new TestServer();
+        server.Map("/legacy.m3u8", (req, res) =>
+        {
+            res.ContentType = "application/vnd.apple.mpegurl";
+            Write(res, "#EXTM3U\n#EXTINF:4.0,\nseg.ts\n#EXT-X-ENDLIST\n");
+        });
+
+        using var proxy = new LocalHeaderProxy(() => new Dictionary<string, string>());
+        using var http = new HttpClient();
+
+        // Old build format: http://127.0.0.1:{port}/{http://host/path}
+        var legacy = $"http://127.0.0.1:{proxy.Port}/{server.Url("/legacy.m3u8")}";
+        var text = await http.GetStringAsync(legacy);
+        Assert.Contains("#EXTM3U", text);
+    }
+
+    [Fact]
+    public async Task Proxy_AnswersOptionsPreflightWithCors()
+    {
+        using var server = new TestServer();
+        server.Map("/p.m3u8", (req, res) => Write(res, "#EXTM3U\n#EXT-X-ENDLIST\n"));
+
+        using var proxy = new LocalHeaderProxy(() => new Dictionary<string, string>());
+        using var http = new HttpClient();
+        using var msg = new HttpRequestMessage(HttpMethod.Options, proxy.Wrap(server.Url("/p.m3u8")));
+        using var resp = await http.SendAsync(msg);
+
+        Assert.Equal(HttpStatusCode.NoContent, resp.StatusCode);
+        Assert.True(resp.Headers.TryGetValues("Access-Control-Allow-Origin", out var origin));
+        Assert.Contains("*", origin!);
     }
 
     [Fact]
