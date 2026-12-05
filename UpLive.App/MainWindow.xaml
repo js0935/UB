@@ -238,6 +238,98 @@
             </Setter>
         </Style>
 
+        <Style x:Key="TopBarDropdown" TargetType="ComboBox">
+            <Setter Property="MinWidth" Value="140"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="#0A1422"/>
+            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="8,2,28,2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Border x:Name="Border" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="6" SnapsToDevicePixels="True">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ContentPresenter x:Name="ContentSite"
+                                    Content="{TemplateBinding SelectionBoxItem}"
+                                    ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                    ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
+                                    VerticalAlignment="Center" HorizontalAlignment="Left"
+                                    Margin="{TemplateBinding Padding}" IsHitTestVisible="False"/>
+                                <Path Grid.Column="1" Width="10" Height="6" Margin="0,0,10,0"
+                                      Fill="{StaticResource TextSecondaryBrush}"
+                                      Data="F1 M 301.14,-189.041L 311.57,-189.041L 306.355,-182.942L 301.14,-189.041 Z"
+                                      VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                <Popup x:Name="Popup" AllowsTransparency="True"
+                                       IsOpen="{TemplateBinding IsDropDownOpen}"
+                                       Placement="Bottom" PopupAnimation="Slide">
+                                    <Border x:Name="DropDownBorder" Background="#0E1726"
+                                            BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                                            CornerRadius="6" MaxHeight="280" MinWidth="{Binding ActualWidth, ElementName=Border}">
+                                        <ScrollViewer CanContentScroll="True">
+                                            <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Contained"/>
+                                        </ScrollViewer>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Border" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsDropDownOpen" Value="True">
+                                <Setter TargetName="Border" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Padding" Value="10,6"/>
+                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                            Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+                                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#102E42"/>
+                                        </Trigger>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="#142238"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TopBarSlider" TargetType="Slider" BasedOn="{StaticResource VolumeSlider}">
+            <Setter Property="Width" Value="100"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
         <Style x:Key="SmallChip" TargetType="Border">
             <Setter Property="Background" Value="#0F2A3A"/>
             <Setter Property="BorderBrush" Value="#1E4A5E"/>
@@ -356,17 +448,110 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="2"/>
             <RowDefinition Height="Auto"/>
+            <RowDefinition x:Name="WindowFullscreenTopBarRow" Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Rectangle Grid.RowSpan="6" Fill="{StaticResource GridPattern}" IsHitTestVisible="False"/>
+        <Rectangle Grid.RowSpan="7" Fill="{StaticResource GridPattern}" IsHitTestVisible="False"/>
         <Border Grid.Row="0" x:Name="AccentLine" Background="{StaticResource AccentLineGradient}"/>
 
+        <!-- Window-fullscreen compact top bar (hidden by default) -->
+        <Border Grid.Row="2" x:Name="WindowFullscreenTopBar" Margin="16,0,16,8" Padding="8,6"
+                Background="#0A1422" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                CornerRadius="8" Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Categories dropdown -->
+                <ComboBox x:Name="TopBarCategoryCombo" Grid.Column="0" Style="{StaticResource TopBarDropdown}"
+                          ItemsSource="{Binding Categories}"
+                          SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                          ToolTip="選擇分類" MinWidth="160">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding DisplayName}" FontSize="11"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <!-- Channels dropdown -->
+                <ComboBox x:Name="TopBarChannelCombo" Grid.Column="1" Style="{StaticResource TopBarDropdown}"
+                          ItemsSource="{Binding Channels}"
+                          SelectedItem="{Binding SelectedChannel, Mode=TwoWay}"
+                          ToolTip="選擇頻道" MinWidth="180" Margin="8,0,0,0">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding DisplayName}" FontSize="11"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+
+                <!-- Cast button -->
+                <Button x:Name="TopBarCastButton" Grid.Column="2" Style="{StaticResource OutlineButton}" Margin="8,0,0,0"
+                        Padding="12,6" Click="CastButton_Click"
+                        ToolTip="投放至 Chromecast／DLNA 裝置" AutomationProperties.Name="投放">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xEBC6;" FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center"/>
+                        <TextBlock Text="投放" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+
+                <!-- Volume control -->
+                <Border Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center"
+                        Background="#060A11" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                        CornerRadius="6" Padding="6,2,8,2">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource IconButton}" Padding="3" Click="MuteButton_Click"
+                                ToolTip="靜音 / 取消靜音（M）">
+                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="12" VerticalAlignment="Center">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Text" Value="&#xE767;"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                                                <Setter Property="Text" Value="&#xE74F;"/>
+                                                <Setter Property="Foreground" Value="{StaticResource DangerBrush}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Button>
+                        <Slider Style="{StaticResource TopBarSlider}" Value="{Binding Volume, Mode=TwoWay}"
+                                Minimum="0" Maximum="100" SmallChange="5" LargeChange="10"/>
+                        <TextBlock Text="{Binding Volume, StringFormat={}{0}%}" FontSize="9"
+                                   Foreground="{StaticResource TextSecondaryBrush}" MinWidth="26"
+                                   TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Window fullscreen toggle button -->
+                <Button x:Name="TopBarWindowFullscreenButton" Grid.Column="5" Style="{StaticResource IconButton}" Padding="6"
+                        Margin="8,0,0,0" Click="WindowFullscreenButton_Click"
+                        ToolTip="還原一般視窗（Esc）" AutomationProperties.Name="視窗全螢幕">
+                    <TextBlock x:Name="TopBarWindowFullscreenButtonIcon" Text="&#xE73F;"
+                               FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"
+                               Foreground="{StaticResource AccentBrush}"/>
+                </Button>
+            </Grid>
+        </Border>
+
         <!-- Header -->
-        <Grid Grid.Row="1" x:Name="HeaderRow" Margin="20,14,20,10">
+        <Grid Grid.Row="3" x:Name="HeaderRow" Margin="20,14,20,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
@@ -418,7 +603,7 @@
         </Grid>
 
         <!-- Toolbar -->
-        <Border Grid.Row="2" x:Name="ToolbarCard" Style="{StaticResource Card}" Margin="20,0,20,12" Padding="10">
+        <Border Grid.Row="4" x:Name="ToolbarCard" Style="{StaticResource Card}" Margin="20,0,20,12" Padding="10">
             <StackPanel Orientation="Horizontal">
                 <Button Style="{StaticResource PrimaryButton}" Command="{Binding LoginCommand}">
                     <StackPanel Orientation="Horizontal">
@@ -498,7 +683,7 @@
         </Border>
 
         <!-- Main content -->
-        <Grid Grid.Row="3" x:Name="ContentGrid" Margin="20,0,20,12">
+        <Grid Grid.Row="5" x:Name="ContentGrid" Margin="20,0,20,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="CategoryColumn" Width="Auto" MinWidth="130" MaxWidth="190"/>
                 <ColumnDefinition x:Name="GapColumn1" Width="12"/>
@@ -508,7 +693,7 @@
             </Grid.ColumnDefinitions>
 
             <!-- Categories -->
-            <Border Grid.Column="0" Style="{StaticResource Card}" Padding="12">
+            <Border Grid.Column="0" x:Name="CategoriesCard" Style="{StaticResource Card}" Padding="12">
                 <DockPanel>
                     <Grid DockPanel.Dock="Top" Margin="2,0,2,8">
                         <StackPanel Orientation="Horizontal">
@@ -529,7 +714,7 @@
             </Border>
 
             <!-- Channels -->
-            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="12">
+            <Border Grid.Column="2" x:Name="ChannelsCard" Style="{StaticResource Card}" Padding="12">
                 <DockPanel>
                     <Grid DockPanel.Dock="Top" Margin="2,0,2,8">
                         <StackPanel Orientation="Horizontal">
@@ -596,6 +781,12 @@
                             <TextBlock Text="{Binding SelectedChannel.DisplayName, TargetNullValue=尚未選擇頻道, FallbackValue=尚未選擇頻道}"
                                        VerticalAlignment="Center" FontSize="11"
                                        Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                            <Button x:Name="WindowFullscreenButton" Style="{StaticResource IconButton}" Padding="7"
+                                    Margin="6,0,0,0" Click="WindowFullscreenButton_Click"
+                                    ToolTip="視窗全螢幕：頻道畫面填滿這個視窗（Esc 還原）" AutomationProperties.Name="視窗全螢幕">
+                                <TextBlock x:Name="WindowFullscreenButtonIcon" Text="&#xE9A6;"
+                                           FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                            </Button>
                             <Button x:Name="FullscreenButton" Style="{StaticResource IconButton}" Padding="6"
                                     Margin="6,0,0,0" Click="FullscreenButton_Click"
                                     ToolTip="全螢幕（F11）" AutomationProperties.Name="全螢幕">
@@ -626,7 +817,7 @@
         </Grid>
 
         <!-- Advanced settings -->
-        <Expander Grid.Row="4" x:Name="SettingsExpander" Margin="20,0,20,8" Background="Transparent"
+        <Expander Grid.Row="6" x:Name="SettingsExpander" Margin="20,0,20,8" Background="Transparent"
                   Foreground="{StaticResource TextSecondaryBrush}" IsExpanded="False">
             <Expander.Header>
                 <StackPanel Orientation="Horizontal">
@@ -675,7 +866,7 @@
         </Expander>
 
         <!-- Footer -->
-        <Grid Grid.Row="5" x:Name="FooterRow" Margin="20,0,20,12">
+        <Grid Grid.Row="7" x:Name="FooterRow" Margin="20,0,20,12">
             <TextBlock Text="UpLive.Win MVP · LibVLC" FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
             <TextBlock Text="雙擊頻道播放 · ↑↓ 切換頻道 · F11 全螢幕（Esc 離開）" HorizontalAlignment="Right" FontSize="10"
                        Foreground="{StaticResource TextMutedBrush}"/>
