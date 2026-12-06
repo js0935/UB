@@ -82,7 +82,7 @@ dotnet run --project .\UpLive.App -c Debug -- --autoplay 333 --fullscreen --log 
 
 # 離線安裝程式（自包含，含 .NET 8 / LibVLC / VC++，安裝時不連網）
 .\build.ps1 installer
-# -> dist\UpLive-Setup-1.1.3.exe
+# -> dist\UpLive-Setup-1.1.4.exe
 ```
 
 `--autoplay <channelId> [--log <path>]` 會記錄 buffering / playing / vout / time，
@@ -90,13 +90,13 @@ dotnet run --project .\UpLive.App -c Debug -- --autoplay 333 --fullscreen --log 
 
 ## 安裝程式（離線完整版）
 - 產生方式：`.\build.ps1 installer`（需要 NSIS 3.x，僅建置時使用）
-- 產出：`dist\UpLive-Setup-1.1.3.exe`（約 68 MB）
+- 產出：`dist\UpLive-Setup-1.1.4.exe`（約 68 MB）
 - 內容：自包含 .NET 8 執行階段、LibVLC 原生程式庫、VC++ 2015-2022 執行檔
   （`msvcp140` / `vcruntime140` 等），全部內嵌於安裝檔，安裝時**不需要連網**，
   也不會下載任何額外元件；安裝後約 270 MB
 - 安裝位置：`%LOCALAPPDATA%\Programs\UpLive`（免系統管理員權限）
 - 介面為繁體中文；可選桌面捷徑；建立開始功能表項目與「應用程式與功能」解除安裝項目
-- 靜默安裝：`UpLive-Setup-1.1.3.exe /S /D=D:\Apps\UpLive`
+- 靜默安裝：`UpLive-Setup-1.1.4.exe /S /D=D:\Apps\UpLive`
 - 靜默解除安裝：`"%LOCALAPPDATA%\Programs\UpLive\Uninstall.exe" /S`
 - 已驗證：靜默安裝 → 啟動 → 播放（`playing`、`vout=1`、時間前進）→ 靜默解除安裝，
   目錄、捷徑與登錄項目皆清除
