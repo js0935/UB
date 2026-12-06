@@ -32,10 +32,15 @@ public partial class MainWindow : Window
     private bool _isFullscreen;
     private bool _isWindowFullscreen;
     private bool _isTransitioning;
+    private IntPtr _mouseHook;
+    private readonly HookProc _mouseHookProc;
+    private int _lastClickTick;
+    private int _lastClickX;
+    private int _lastClickY;
+    private int _lastToggleTick;
     private double _savedCategoryWidth;
     private double _savedChannelWidth;
     private double _savedHeaderHeight;
-    private double _savedToolbarHeight;
     private double _savedSettingsHeight;
     private double _savedFooterHeight;
     private double _savedSourceHeight;
@@ -57,16 +62,21 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        _mouseHookProc = MouseHookProc;
         CastDeviceList.ItemsSource = _castDevices;
         var workArea = SystemParameters.WorkArea;
-        Width = Math.Min(Width, workArea.Width);
-        Height = Math.Min(Height, workArea.Height);
+        if (workArea.Width > 0 && workArea.Height > 0)
+        {
+            Width = Math.Min(Width, workArea.Width);
+            Height = Math.Min(Height, workArea.Height);
+        }
         _vm = new MainViewModel();
         DataContext = _vm;
         _vm.PlayRequested += OnPlayRequested;
         Loaded += MainWindow_Loaded;
         Closed += (_, _) =>
         {
+            UninstallMouseHook();
             _vm.PlayRequested -= OnPlayRequested;
             try { _discoveryCts?.Cancel(); _discoveryCts?.Dispose(); } catch { }
             _ = _castController?.DisconnectAsync();
@@ -106,6 +116,7 @@ public partial class MainWindow : Window
 
     private void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        InstallMouseHook();
         var args = Environment.GetCommandLineArgs();
         var autoplayIndex = Array.IndexOf(args, "--autoplay");
         var autoplayChannel = autoplayIndex >= 0 && autoplayIndex + 1 < args.Length ? args[autoplayIndex + 1] : null;
@@ -149,7 +160,21 @@ public partial class MainWindow : Window
     private void HookPlayer()
     {
         if (_player == null) return;
-        _player.Playing += (_, _) => Log("player: playing");
+        _player.Playing += (_, _) =>
+        {
+            Log("player: playing");
+            Dispatcher.BeginInvoke(new Action(() => UpdatePlayPauseIcon(true)));
+        };
+        _player.Paused += (_, _) =>
+        {
+            Log("player: paused");
+            Dispatcher.BeginInvoke(new Action(() => UpdatePlayPauseIcon(false)));
+        };
+        _player.Stopped += (_, _) =>
+        {
+            Log("player: stopped");
+            Dispatcher.BeginInvoke(new Action(() => UpdatePlayPauseIcon(false)));
+        };
         _player.Buffering += (_, e) =>
         {
             if (e.Cache is <= 1 or >= 100) Log($"player: buffering {e.Cache:0}%");
@@ -159,7 +184,11 @@ public partial class MainWindow : Window
             Log("player: ERROR");
             Dispatcher.Invoke(() => _vm.Status = "播放錯誤（串流暫時無法使用）");
         };
-        _player.EndReached += (_, _) => Log("player: end reached");
+        _player.EndReached += (_, _) =>
+        {
+            Log("player: end reached");
+            Dispatcher.BeginInvoke(new Action(() => UpdatePlayPauseIcon(false)));
+        };
         _player.Vout += (_, e) => Log($"player: vout={e.Count}");
         _player.TimeChanged += (_, e) =>
         {
@@ -167,6 +196,29 @@ public partial class MainWindow : Window
             _lastLoggedTime = e.Time;
             Log($"player: time={e.Time}ms");
         };
+    }
+
+    private void PlayerPlayPauseButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_player == null) return;
+        if (_player.IsPlaying)
+        {
+            _player.SetPause(true);
+            return;
+        }
+        if (_player.Media != null)
+        {
+            _player.Play();
+            return;
+        }
+        if (_vm.PlayCommand.CanExecute(null))
+            _vm.PlayCommand.Execute(null);
+    }
+
+    private void UpdatePlayPauseIcon(bool playing)
+    {
+        PlayerPlayPauseIcon.Text = playing ? "\uE769" : "\uE768";
+        PlayerPlayPauseButton.ToolTip = playing ? "暫停" : "播放";
     }
 
     private void OnPlayRequested(string url)
@@ -561,7 +613,6 @@ public partial class MainWindow : Window
         _savedCategoryWidth = CategoryColumn.ActualWidth;
         _savedChannelWidth = ChannelColumn.ActualWidth;
         _savedHeaderHeight = HeaderRow.ActualHeight;
-        _savedToolbarHeight = ToolbarCard.ActualHeight;
         _savedSettingsHeight = SettingsExpander.ActualHeight;
         _savedFooterHeight = FooterRow.ActualHeight;
         _savedSourceHeight = PlayerSourceRow.ActualHeight;
@@ -571,7 +622,6 @@ public partial class MainWindow : Window
         CategoryColumn.Width = new GridLength(_savedCategoryWidth);
         ChannelColumn.Width = new GridLength(_savedChannelWidth);
         HeaderRow.Height = _savedHeaderHeight;
-        ToolbarCard.Height = _savedToolbarHeight;
         SettingsExpander.Height = _savedSettingsHeight;
         FooterRow.Height = _savedFooterHeight;
         PlayerSourceRow.Height = _savedSourceHeight;
@@ -585,28 +635,24 @@ public partial class MainWindow : Window
         AddAnimation(storyboard, GapColumn2, ColumnDefinition.WidthProperty, LengthTo(GapColumn2.ActualWidth, 0, duration));
 
         AddAnimation(storyboard, ContentGrid, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(20, 0, 20, 12), new Thickness(0), duration));
+            ThicknessTo(new Thickness(24, 0, 24, 12), new Thickness(0), duration));
         AddAnimation(storyboard, HeaderRow, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(20, 14, 20, 10), new Thickness(0), duration));
-        AddAnimation(storyboard, ToolbarCard, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(20, 0, 20, 12), new Thickness(0), duration));
+            ThicknessTo(new Thickness(24, 16, 24, 10), new Thickness(0), duration));
         AddAnimation(storyboard, SettingsExpander, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(20, 0, 20, 8), new Thickness(0), duration));
+            ThicknessTo(new Thickness(24, 0, 24, 10), new Thickness(0), duration));
         AddAnimation(storyboard, FooterRow, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(20, 0, 20, 12), new Thickness(0), duration));
+            ThicknessTo(new Thickness(24, 0, 24, 14), new Thickness(0), duration));
         AddAnimation(storyboard, PlayerSourceRow, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(14, 10, 14, 12), new Thickness(0), duration));
+            ThicknessTo(new Thickness(16, 12, 16, 14), new Thickness(0), duration));
         AddAnimation(storyboard, VideoHost, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(14, 0, 14, 0), new Thickness(0), duration));
+            ThicknessTo(new Thickness(16, 0, 16, 0), new Thickness(0), duration));
 
         AddAnimation(storyboard, HeaderRow, FrameworkElement.HeightProperty, DoubleTo(_savedHeaderHeight, 0, duration));
-        AddAnimation(storyboard, ToolbarCard, FrameworkElement.HeightProperty, DoubleTo(_savedToolbarHeight, 0, duration));
         AddAnimation(storyboard, SettingsExpander, FrameworkElement.HeightProperty, DoubleTo(_savedSettingsHeight, 0, duration));
         AddAnimation(storyboard, FooterRow, FrameworkElement.HeightProperty, DoubleTo(_savedFooterHeight, 0, duration));
         AddAnimation(storyboard, PlayerSourceRow, FrameworkElement.HeightProperty, DoubleTo(_savedSourceHeight, 0, duration));
 
         AddAnimation(storyboard, HeaderRow, UIElement.OpacityProperty, DoubleTo(1, 0, duration));
-        AddAnimation(storyboard, ToolbarCard, UIElement.OpacityProperty, DoubleTo(1, 0, duration));
         AddAnimation(storyboard, SettingsExpander, UIElement.OpacityProperty, DoubleTo(1, 0, duration));
         AddAnimation(storyboard, FooterRow, UIElement.OpacityProperty, DoubleTo(1, 0, duration));
         AddAnimation(storyboard, PlayerSourceRow, UIElement.OpacityProperty, DoubleTo(1, 0, duration));
@@ -623,20 +669,17 @@ public partial class MainWindow : Window
             storyboard.Remove();
 
             HeaderRow.Visibility = Visibility.Collapsed;
-            ToolbarCard.Visibility = Visibility.Collapsed;
             SettingsExpander.Visibility = Visibility.Collapsed;
             FooterRow.Visibility = Visibility.Collapsed;
             PlayerSourceRow.Visibility = Visibility.Collapsed;
             AccentLine.Visibility = Visibility.Collapsed;
 
             HeaderRow.ClearValue(FrameworkElement.HeightProperty);
-            ToolbarCard.ClearValue(FrameworkElement.HeightProperty);
             SettingsExpander.ClearValue(FrameworkElement.HeightProperty);
             FooterRow.ClearValue(FrameworkElement.HeightProperty);
             PlayerSourceRow.ClearValue(FrameworkElement.HeightProperty);
 
             HeaderRow.Opacity = 1;
-            ToolbarCard.Opacity = 1;
             SettingsExpander.Opacity = 1;
             FooterRow.Opacity = 1;
             PlayerSourceRow.Opacity = 1;
@@ -649,7 +692,7 @@ public partial class MainWindow : Window
             GapColumn2.Width = new GridLength(0);
 
             ContentGrid.Margin = new Thickness(0);
-            PlayerSourceRow.Margin = new Thickness(14, 10, 14, 12);
+            PlayerSourceRow.Margin = new Thickness(16, 12, 16, 14);
             PlayerCard.BorderThickness = new Thickness(0);
             PlayerCard.CornerRadius = new CornerRadius(0);
             VideoHost.Margin = new Thickness(0);
@@ -672,20 +715,17 @@ public partial class MainWindow : Window
         UpdateWindowFullscreenButton();
 
         HeaderRow.Visibility = Visibility.Visible;
-        ToolbarCard.Visibility = Visibility.Visible;
         SettingsExpander.Visibility = Visibility.Visible;
         FooterRow.Visibility = Visibility.Visible;
         PlayerSourceRow.Visibility = Visibility.Visible;
         AccentLine.Visibility = Visibility.Visible;
 
         HeaderRow.Height = 0;
-        ToolbarCard.Height = 0;
         SettingsExpander.Height = 0;
         FooterRow.Height = 0;
         PlayerSourceRow.Height = 0;
 
         HeaderRow.Opacity = 0;
-        ToolbarCard.Opacity = 0;
         SettingsExpander.Opacity = 0;
         FooterRow.Opacity = 0;
         PlayerSourceRow.Opacity = 0;
@@ -709,28 +749,24 @@ public partial class MainWindow : Window
         AddAnimation(storyboard, GapColumn2, ColumnDefinition.WidthProperty, LengthTo(0, 12, duration));
 
         AddAnimation(storyboard, ContentGrid, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(0), new Thickness(20, 0, 20, 12), duration));
+            ThicknessTo(new Thickness(0), new Thickness(24, 0, 24, 12), duration));
         AddAnimation(storyboard, HeaderRow, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(0), new Thickness(20, 14, 20, 10), duration));
-        AddAnimation(storyboard, ToolbarCard, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(0), new Thickness(20, 0, 20, 12), duration));
+            ThicknessTo(new Thickness(0), new Thickness(24, 16, 24, 10), duration));
         AddAnimation(storyboard, SettingsExpander, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(0), new Thickness(20, 0, 20, 8), duration));
+            ThicknessTo(new Thickness(0), new Thickness(24, 0, 24, 10), duration));
         AddAnimation(storyboard, FooterRow, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(0), new Thickness(20, 0, 20, 12), duration));
+            ThicknessTo(new Thickness(0), new Thickness(24, 0, 24, 14), duration));
         AddAnimation(storyboard, PlayerSourceRow, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(0), new Thickness(14, 10, 14, 12), duration));
+            ThicknessTo(new Thickness(0), new Thickness(16, 12, 16, 14), duration));
         AddAnimation(storyboard, VideoHost, FrameworkElement.MarginProperty,
-            ThicknessTo(new Thickness(0), new Thickness(14, 0, 14, 0), duration));
+            ThicknessTo(new Thickness(0), new Thickness(16, 0, 16, 0), duration));
 
         AddAnimation(storyboard, HeaderRow, FrameworkElement.HeightProperty, DoubleTo(0, _savedHeaderHeight, duration));
-        AddAnimation(storyboard, ToolbarCard, FrameworkElement.HeightProperty, DoubleTo(0, _savedToolbarHeight, duration));
         AddAnimation(storyboard, SettingsExpander, FrameworkElement.HeightProperty, DoubleTo(0, _savedSettingsHeight, duration));
         AddAnimation(storyboard, FooterRow, FrameworkElement.HeightProperty, DoubleTo(0, _savedFooterHeight, duration));
         AddAnimation(storyboard, PlayerSourceRow, FrameworkElement.HeightProperty, DoubleTo(0, _savedSourceHeight, duration));
 
         AddAnimation(storyboard, HeaderRow, UIElement.OpacityProperty, DoubleTo(0, 1, duration));
-        AddAnimation(storyboard, ToolbarCard, UIElement.OpacityProperty, DoubleTo(0, 1, duration));
         AddAnimation(storyboard, SettingsExpander, UIElement.OpacityProperty, DoubleTo(0, 1, duration));
         AddAnimation(storyboard, FooterRow, UIElement.OpacityProperty, DoubleTo(0, 1, duration));
         AddAnimation(storyboard, PlayerSourceRow, UIElement.OpacityProperty, DoubleTo(0, 1, duration));
@@ -746,34 +782,32 @@ public partial class MainWindow : Window
         {
             storyboard.Remove();
 
-            CategoryColumn.MinWidth = 130;
-            ChannelColumn.MinWidth = 160;
+            CategoryColumn.MinWidth = 140;
+            ChannelColumn.MinWidth = 180;
             CategoryColumn.Width = GridLength.Auto;
             ChannelColumn.Width = GridLength.Auto;
             GapColumn1.Width = new GridLength(12);
             GapColumn2.Width = new GridLength(12);
 
             HeaderRow.ClearValue(FrameworkElement.HeightProperty);
-            ToolbarCard.ClearValue(FrameworkElement.HeightProperty);
             SettingsExpander.ClearValue(FrameworkElement.HeightProperty);
             FooterRow.ClearValue(FrameworkElement.HeightProperty);
             PlayerSourceRow.ClearValue(FrameworkElement.HeightProperty);
 
             HeaderRow.Opacity = 1;
-            ToolbarCard.Opacity = 1;
             SettingsExpander.Opacity = 1;
             FooterRow.Opacity = 1;
             PlayerSourceRow.Opacity = 1;
             CategoriesCard.Opacity = 1;
             ChannelsCard.Opacity = 1;
 
-            PlayerSourceRow.Margin = new Thickness(14, 10, 14, 12);
-            ContentGrid.Margin = new Thickness(20, 0, 20, 12);
+            PlayerSourceRow.Margin = new Thickness(16, 12, 16, 14);
+            ContentGrid.Margin = new Thickness(24, 0, 24, 12);
             PlayerCard.BorderThickness = new Thickness(1);
-            PlayerCard.CornerRadius = new CornerRadius(12);
-            VideoHost.Margin = new Thickness(14, 0, 14, 0);
+            PlayerCard.CornerRadius = new CornerRadius(14);
+            VideoHost.Margin = new Thickness(16, 0, 16, 0);
             VideoHost.BorderThickness = new Thickness(1);
-            VideoHost.CornerRadius = new CornerRadius(8);
+            VideoHost.CornerRadius = new CornerRadius(10);
             VideoHost.Background = new System.Windows.Media.SolidColorBrush(
                 System.Windows.Media.Color.FromRgb(0x04, 0x07, 0x0D));
 
@@ -825,6 +859,83 @@ public partial class MainWindow : Window
         WindowFullscreenButton.ToolTip = _isWindowFullscreen
             ? "還原一般視窗（Esc）"
             : "視窗全螢幕：頻道畫面填滿這個視窗（Esc 還原）";
+    }
+
+    private void InstallMouseHook()
+    {
+        if (_mouseHook != IntPtr.Zero) return;
+        _mouseHook = SetWindowsHookEx(WhMouseLl, _mouseHookProc, GetModuleHandle(null), 0);
+        Log($"mouse-hook installed={_mouseHook != IntPtr.Zero}");
+    }
+
+    private void UninstallMouseHook()
+    {
+        if (_mouseHook == IntPtr.Zero) return;
+        UnhookWindowsHookEx(_mouseHook);
+        _mouseHook = IntPtr.Zero;
+    }
+
+    private IntPtr MouseHookProc(int nCode, IntPtr wParam, IntPtr lParam)
+    {
+        if (nCode >= 0)
+        {
+            var message = wParam.ToInt32();
+            if (message == WmLeftButtonDblClk)
+            {
+                var info = Marshal.PtrToStructure<MsllHookStruct>(lParam);
+                _lastClickTick = 0;
+                if (IsOverVideo(info.pt.X, info.pt.Y)) RequestFullscreenToggle();
+            }
+            else if (message == WmLeftButtonDown)
+            {
+                var info = Marshal.PtrToStructure<MsllHookStruct>(lParam);
+                var now = Environment.TickCount;
+                if (_lastClickTick != 0
+                    && unchecked(now - _lastClickTick) <= (int)GetDoubleClickTime()
+                    && Math.Abs(info.pt.X - _lastClickX) <= 4
+                    && Math.Abs(info.pt.Y - _lastClickY) <= 4)
+                {
+                    _lastClickTick = 0;
+                    if (IsOverVideo(info.pt.X, info.pt.Y)) RequestFullscreenToggle();
+                }
+                else
+                {
+                    _lastClickTick = now;
+                    _lastClickX = info.pt.X;
+                    _lastClickY = info.pt.Y;
+                }
+            }
+        }
+        return CallNextHookEx(_mouseHook, nCode, wParam, lParam);
+    }
+
+    /// <summary>The video is rendered in a native child window owned by libVLC, so WPF never
+    /// sees these clicks; a low-level hook plus a screen-rect test is the reliable way in.</summary>
+    private bool IsOverVideo(int x, int y)
+    {
+        if (!IsActive) return false;
+        if (_isFullscreen) return true;
+        if (VideoView.Visibility != Visibility.Visible) return false;
+        if (CastPopup.IsOpen) return false;
+        if (VideoHost.ActualWidth <= 0 || VideoHost.ActualHeight <= 0) return false;
+        try
+        {
+            var topLeft = VideoHost.PointToScreen(new Point(0, 0));
+            var bottomRight = VideoHost.PointToScreen(new Point(VideoHost.ActualWidth, VideoHost.ActualHeight));
+            return new Rect(topLeft, bottomRight).Contains(x, y);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void RequestFullscreenToggle()
+    {
+        var now = Environment.TickCount;
+        if (unchecked(now - _lastToggleTick) < 400) return;
+        _lastToggleTick = now;
+        Dispatcher.BeginInvoke(new Action(() => ToggleFullscreen("dblclick")));
     }
 
     private void ToggleFullscreen(string source = "api")
@@ -880,7 +991,6 @@ public partial class MainWindow : Window
         if (immersive)
         {
             HeaderRow.Visibility = Visibility.Collapsed;
-            ToolbarCard.Visibility = Visibility.Collapsed;
             SettingsExpander.Visibility = Visibility.Collapsed;
             FooterRow.Visibility = Visibility.Collapsed;
             CategoryColumn.MinWidth = 0;
@@ -903,16 +1013,15 @@ public partial class MainWindow : Window
         }
 
         HeaderRow.Visibility = Visibility.Visible;
-        ToolbarCard.Visibility = Visibility.Visible;
         SettingsExpander.Visibility = Visibility.Visible;
         FooterRow.Visibility = Visibility.Visible;
-        CategoryColumn.MinWidth = 130;
+        CategoryColumn.MinWidth = 140;
         CategoryColumn.Width = GridLength.Auto;
         GapColumn1.Width = new GridLength(12);
-        ChannelColumn.MinWidth = 160;
+        ChannelColumn.MinWidth = 180;
         ChannelColumn.Width = GridLength.Auto;
         GapColumn2.Width = new GridLength(12);
-        ContentGrid.Margin = new Thickness(20, 0, 20, 12);
+        ContentGrid.Margin = new Thickness(24, 0, 24, 12);
         PlayerCard.CornerRadius = new CornerRadius(12);
         PlayerCard.BorderThickness = new Thickness(1);
         PlayerHeader.Visibility = Visibility.Visible;
@@ -986,4 +1095,42 @@ public partial class MainWindow : Window
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+    private const int WhMouseLl = 14;
+    private const int WmLeftButtonDown = 0x0201;
+    private const int WmLeftButtonDblClk = 0x0203;
+
+    private delegate IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Point32
+    {
+        public int X;
+        public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MsllHookStruct
+    {
+        public Point32 pt;
+        public uint mouseData;
+        public uint flags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetWindowsHookEx(int idHook, HookProc lpfn, IntPtr hMod, uint dwThreadId);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDoubleClickTime();
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr GetModuleHandle(string? lpModuleName);
 }

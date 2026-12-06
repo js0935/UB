@@ -7,32 +7,33 @@
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         mc:Ignorable="d"
         Title="UpLive 直播電視"
-        Height="700" Width="1100" MinWidth="900" MinHeight="560"
+        Height="760" Width="1180" MinWidth="1000" MinHeight="640"
         WindowStartupLocation="CenterScreen"
         Icon="Assets/uplive.ico"
         PreviewKeyDown="Window_PreviewKeyDown"
         FontFamily="Segoe UI Variable Text, Microsoft JhengHei UI"
-        Foreground="#E8F1FF"
+        Foreground="#EAF3FF"
         TextOptions.TextFormattingMode="Display"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
 
     <Window.Background>
-        <RadialGradientBrush Center="0.12,0" GradientOrigin="0.12,0" RadiusX="1.15" RadiusY="1.15">
-            <GradientStop Color="#13243C" Offset="0"/>
-            <GradientStop Color="#0A1220" Offset="0.45"/>
-            <GradientStop Color="#060A11" Offset="1"/>
+        <RadialGradientBrush Center="0.15,0" GradientOrigin="0.15,0" RadiusX="1.1" RadiusY="1.1">
+            <GradientStop Color="#172A46" Offset="0"/>
+            <GradientStop Color="#0A111C" Offset="0.46"/>
+            <GradientStop Color="#05080D" Offset="1"/>
         </RadialGradientBrush>
     </Window.Background>
 
     <Window.Resources>
         <!-- Palette -->
         <SolidColorBrush x:Key="AccentBrush" Color="#22D3EE"/>
-        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#E8F1FF"/>
-        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#9DB0CB"/>
-        <SolidColorBrush x:Key="TextMutedBrush" Color="#61748F"/>
-        <SolidColorBrush x:Key="LineBrush" Color="#1C2B44"/>
-        <SolidColorBrush x:Key="CardBrush" Color="#0E1726"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#EAF3FF"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#9FB2CC"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#5F7591"/>
+        <SolidColorBrush x:Key="LineBrush" Color="#1A2A42"/>
+        <SolidColorBrush x:Key="CardBrush" Color="#0B1320"/>
+        <SolidColorBrush x:Key="CardSoftBrush" Color="#0F1A2B"/>
         <SolidColorBrush x:Key="SuccessBrush" Color="#34D399"/>
         <SolidColorBrush x:Key="DangerBrush" Color="#FB7185"/>
 
@@ -58,6 +59,11 @@
             <GradientStop Color="#3B82F6" Offset="1"/>
         </LinearGradientBrush>
 
+        <RadialGradientBrush x:Key="EmptyGlow" GradientOrigin="0.5,0.5" Center="0.5,0.5" RadiusX="0.5" RadiusY="0.5">
+            <GradientStop Color="#3A22D3EE" Offset="0"/>
+            <GradientStop Color="#0022D3EE" Offset="1"/>
+        </RadialGradientBrush>
+
         <DrawingBrush x:Key="GridPattern" TileMode="Tile" Viewport="0,0,48,48" ViewportUnits="Absolute" Opacity="0.045">
             <DrawingBrush.Drawing>
                 <GeometryDrawing>
@@ -82,7 +88,7 @@
             <Setter Property="Background" Value="{StaticResource CardBrush}"/>
             <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="CornerRadius" Value="14"/>
         </Style>
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
@@ -98,19 +104,29 @@
             <Setter Property="Margin" Value="2,0,0,4"/>
         </Style>
 
+        <Style x:Key="IconTile" TargetType="Border">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="Background" Value="#0E2A3A"/>
+            <Setter Property="BorderBrush" Value="#164058"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
         <!-- Buttons -->
         <Style x:Key="PrimaryButton" TargetType="Button">
             <Setter Property="Foreground" Value="#04121A"/>
             <Setter Property="Background" Value="{StaticResource AccentBrush}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Padding" Value="16,9"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -121,7 +137,7 @@
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.72"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.35"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.32"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -135,14 +151,14 @@
             <Setter Property="BorderBrush" Value="{StaticResource LineBrush}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Padding" Value="16,9"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -154,7 +170,38 @@
                                 <Setter TargetName="Bd" Property="Opacity" Value="0.72"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.35"/>
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.32"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GhostButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#12203A"/>
+                                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.7"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.32"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -164,6 +211,7 @@
 
         <Style x:Key="PlayButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
             <Setter Property="Background" Value="{StaticResource PlayGradient}"/>
+            <Setter Property="Foreground" Value="#03121C"/>
         </Style>
 
         <Style x:Key="IconButton" TargetType="Button">
@@ -175,12 +223,12 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1B2C44"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#16263D"/>
                                 <Setter Property="Foreground" Value="{StaticResource AccentBrush}"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
@@ -196,8 +244,17 @@
             <Setter Property="Background" Value="#0F2A3A"/>
             <Setter Property="BorderBrush" Value="#1E4A5E"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="5"/>
+            <Setter Property="CornerRadius" Value="6"/>
             <Setter Property="Padding" Value="7,2"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="CountBadge" TargetType="Border">
+            <Setter Property="Background" Value="#0E1B2C"/>
+            <Setter Property="BorderBrush" Value="#1A2A42"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="7,1"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
@@ -215,7 +272,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="TextBox">
                         <Border x:Name="Bd" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="8">
+                                BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="9">
                             <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
@@ -234,14 +291,14 @@
         <!-- Lists -->
         <Style x:Key="NavItem" TargetType="ListBoxItem">
             <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
-            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="Padding" Value="11,9"/>
             <Setter Property="Margin" Value="0,1"/>
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ListBoxItem">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="8" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="{TemplateBinding Padding}">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="3"/>
@@ -253,7 +310,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#142238"/>
+                                <Setter TargetName="Bd" Property="Background" Value="#13223A"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
                                 <Setter TargetName="Bd" Property="Background" Value="#102E42"/>
@@ -307,7 +364,7 @@
 
         <!-- Volume slider -->
         <Style x:Key="VolumeSlider" TargetType="Slider">
-            <Setter Property="Width" Value="90"/>
+            <Setter Property="Width" Value="84"/>
             <Setter Property="Height" Value="18"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Focusable" Value="False"/>
@@ -331,7 +388,7 @@
                                     <Thumb Width="12" Height="12">
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
-                                                <Ellipse Width="12" Height="12" Fill="#E8F1FF"/>
+                                                <Ellipse Width="12" Height="12" Fill="#EAF3FF"/>
                                             </ControlTemplate>
                                         </Thumb.Template>
                                     </Thumb>
@@ -357,130 +414,154 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="2"/>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <Rectangle Grid.RowSpan="6" Fill="{StaticResource GridPattern}" IsHitTestVisible="False"/>
+        <Rectangle Grid.RowSpan="5" Fill="{StaticResource GridPattern}" IsHitTestVisible="False"/>
         <Border Grid.Row="0" x:Name="AccentLine" Background="{StaticResource AccentLineGradient}"/>
 
         <!-- Header -->
-        <Grid Grid.Row="1" x:Name="HeaderRow" Margin="20,14,20,10">
+        <Grid Grid.Row="1" x:Name="HeaderRow" Margin="24,16,24,10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <Border Width="46" Height="46" CornerRadius="13" Background="{StaticResource LogoGradient}"
+            <Border Width="44" Height="44" CornerRadius="12" Background="{StaticResource LogoGradient}"
                     BorderBrush="#264E80" BorderThickness="1">
-                <TextBlock Text="U" FontSize="25" FontWeight="Bold" Foreground="{StaticResource LogoTextGradient}"
-                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                <Grid>
+                    <TextBlock Text="U" FontSize="24" FontWeight="Bold" Foreground="{StaticResource LogoTextGradient}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Ellipse Width="5" Height="5" Fill="{StaticResource AccentBrush}" HorizontalAlignment="Right"
+                             VerticalAlignment="Bottom" Margin="0,0,7,7" Opacity="0.9"/>
+                </Grid>
             </Border>
 
-            <StackPanel Grid.Column="1" Margin="12,0,16,0" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                    <TextBlock Text="UpLive" FontSize="23" FontWeight="Bold"
-                               FontFamily="Segoe UI Variable Display, Microsoft JhengHei UI"
-                               Foreground="{StaticResource TextPrimaryBrush}"/>
-                    <Border Background="#0F2A3A" BorderBrush="#1E4A5E" BorderThickness="1"
-                            CornerRadius="5" Padding="7,2" Margin="9,4,0,0">
-                        <TextBlock Text="WINDOWS" FontSize="9" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
-                    </Border>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,16,0">
+                <StackPanel VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="UpLive" FontSize="22" FontWeight="Bold"
+                                   FontFamily="Segoe UI Variable Display, Microsoft JhengHei UI"
+                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <Border Background="#0F2A3A" BorderBrush="#1E4A5E" BorderThickness="1"
+                                CornerRadius="5" Padding="7,2" Margin="9,4,0,0">
+                            <TextBlock Text="WINDOWS" FontSize="9" FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                        </Border>
+                    </StackPanel>
+                    <TextBlock Text="直播電視 · Windows 客戶端" FontSize="11"
+                               Foreground="{StaticResource TextMutedBrush}" Margin="1,2,0,0"/>
                 </StackPanel>
-                <TextBlock Text="直播電視客戶端 · MVP" FontSize="11" Foreground="{StaticResource TextMutedBrush}" Margin="1,2,0,0"/>
-            </StackPanel>
 
-            <Border Grid.Column="2" Background="#0A1422" BorderBrush="{StaticResource LineBrush}"
-                    BorderThickness="1" CornerRadius="10" Padding="12,8" MaxWidth="440" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                    <Ellipse Width="8" Height="8" VerticalAlignment="Center">
-                        <Ellipse.Style>
-                            <Style TargetType="Ellipse">
-                                <Setter Property="Fill" Value="{StaticResource TextMutedBrush}"/>
+                <Border Width="1" Height="32" Background="#2B4A69"
+                        Margin="20,0,20,0" VerticalAlignment="Center"/>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="LoginButton" Command="{Binding LoginCommand}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding LoginCode}" Value="99">
-                                        <Setter Property="Fill" Value="{StaticResource SuccessBrush}"/>
+                                        <Setter Property="Visibility" Value="Collapsed"/>
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding LoginCode}" Value="0">
-                                        <Setter Property="Fill" Value="{StaticResource SuccessBrush}"/>
+                                        <Setter Property="Visibility" Value="Collapsed"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </Ellipse.Style>
-                    </Ellipse>
-                    <TextBlock Text="{Binding Status}" Margin="8,0,0,0" FontSize="11"
-                               Foreground="{StaticResource TextSecondaryBrush}"
-                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                            <TextBlock Text="登入" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ReloginButton" Command="{Binding LoginCommand}">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource OutlineButton}">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding LoginCode}" Value="99">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding LoginCode}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                            <TextBlock Text="重新登入" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="LoadChannelsButton" Style="{StaticResource OutlineButton}"
+                            Command="{Binding LoadChannelsCommand}" Margin="8,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                            <TextBlock Text="載入頻道" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource PlayButton}" Command="{Binding PlayCommand}" Margin="8,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
+                            <TextBlock Text="播放" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
-            </Border>
-        </Grid>
+            </StackPanel>
 
-        <!-- Toolbar -->
-        <Border Grid.Row="2" x:Name="ToolbarCard" Style="{StaticResource Card}" Margin="20,0,20,12" Padding="10">
-            <StackPanel Orientation="Horizontal">
-                <Button Style="{StaticResource PrimaryButton}" Command="{Binding LoginCommand}">
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                <Border Background="#0A1422" BorderBrush="{StaticResource LineBrush}"
+                        BorderThickness="1" CornerRadius="10" Padding="12,8" MaxWidth="360" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE77B;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-                        <TextBlock Text="登入" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource OutlineButton}" Command="{Binding LoadChannelsCommand}" Margin="8,0,0,0">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE72C;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-                        <TextBlock Text="載入頻道" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-                <Button Style="{StaticResource PlayButton}" Command="{Binding PlayCommand}" Margin="8,0,0,0">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-                        <TextBlock Text="播放" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-                <Button x:Name="CastButton" Style="{StaticResource IconButton}" Padding="7" Margin="4,0,0,0"
-                        Click="CastButton_Click" ToolTip="投放至電視（Chromecast）" AutomationProperties.Name="投放">
-                    <Viewbox Width="17" Height="17">
-                        <Path Data="{StaticResource CastIcon}"
-                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
-                    </Viewbox>
-                </Button>
-                <Border Background="#0A1422" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
-                        CornerRadius="8" Padding="4,3" Margin="8,0,0,0" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="VolumeButton" Style="{StaticResource IconButton}" Padding="5"
-                                Click="VolumeButton_Click" ToolTip="靜音 / 取消靜音" AutomationProperties.Name="靜音">
-                            <TextBlock x:Name="VolumeIcon" Text="&#xE995;" FontFamily="Segoe MDL2 Assets"
-                                       FontSize="14" VerticalAlignment="Center"/>
-                        </Button>
-                        <Slider x:Name="VolumeSlider" Style="{StaticResource VolumeSlider}" Margin="4,0,6,0"
-                                Minimum="0" Maximum="100" Value="80"
-                                ValueChanged="VolumeSlider_ValueChanged" ToolTip="音量"/>
-                        <TextBlock x:Name="VolumeText" Text="80" Width="22" TextAlignment="Right"
-                                   FontSize="10" FontFamily="Consolas" Foreground="{StaticResource TextMutedBrush}"
-                                   VerticalAlignment="Center"/>
+                        <Ellipse Width="8" Height="8" VerticalAlignment="Center">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="{StaticResource TextMutedBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding LoginCode}" Value="99">
+                                            <Setter Property="Fill" Value="{StaticResource SuccessBrush}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding LoginCode}" Value="0">
+                                            <Setter Property="Fill" Value="{StaticResource SuccessBrush}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="{Binding Status}" Margin="8,0,0,0" FontSize="11"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Border>
-                <Button Style="{StaticResource OutlineButton}" Command="{Binding SaveSettingsCommand}" Margin="8,0,0,0">
-                    <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
-                        <TextBlock Text="儲存設定" Margin="8,0,0,0" VerticalAlignment="Center"/>
-                    </StackPanel>
-                </Button>
-
-                <Border Width="1" Background="{StaticResource LineBrush}" Margin="14,3,14,3"/>
 
                 <Border Background="#0A1422" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
-                        CornerRadius="8" Padding="10,7" VerticalAlignment="Center">
+                        CornerRadius="10" Padding="12,6" Margin="8,0,0,0" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="登入碼" FontSize="10" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
-                        <TextBlock Text="{Binding LoginCode}" FontSize="12" FontWeight="SemiBold" FontFamily="Consolas"
-                                   Foreground="{StaticResource AccentBrush}" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock FontSize="13" FontWeight="SemiBold" FontFamily="Consolas"
+                                   Foreground="{StaticResource AccentBrush}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                   MinWidth="18" TextAlignment="Right">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="{Binding LoginCode}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding LoginCode}" Value="">
+                                            <Setter Property="Text" Value="—"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding LoginCode}" Value="{x:Null}">
+                                            <Setter Property="Text" Value="—"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                     </StackPanel>
                 </Border>
             </StackPanel>
-        </Border>
+        </Grid>
 
         <!-- Chromecast device picker -->
         <Popup x:Name="CastPopup"
@@ -528,11 +609,11 @@
         </Popup>
 
         <!-- Main content -->
-        <Grid Grid.Row="3" x:Name="ContentGrid" Margin="20,0,20,12">
+        <Grid Grid.Row="2" x:Name="ContentGrid" Margin="24,0,24,12">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="CategoryColumn" Width="Auto" MinWidth="130" MaxWidth="190"/>
+                <ColumnDefinition x:Name="CategoryColumn" Width="Auto" MinWidth="140" MaxWidth="200"/>
                 <ColumnDefinition x:Name="GapColumn1" Width="12"/>
-                <ColumnDefinition x:Name="ChannelColumn" Width="Auto" MinWidth="160" MaxWidth="270"/>
+                <ColumnDefinition x:Name="ChannelColumn" Width="Auto" MinWidth="180" MaxWidth="300"/>
                 <ColumnDefinition x:Name="GapColumn2" Width="12"/>
                 <ColumnDefinition Width="*"/>
             </Grid.ColumnDefinitions>
@@ -546,8 +627,10 @@
                                        Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
                             <TextBlock Text="分類" Style="{StaticResource SectionTitle}" Margin="8,0,0,0"/>
                         </StackPanel>
-                        <TextBlock Text="{Binding Categories.Count}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                   FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
+                        <Border Style="{StaticResource CountBadge}" HorizontalAlignment="Right">
+                            <TextBlock Text="{Binding Categories.Count}" FontSize="10" FontFamily="Consolas"
+                                       Foreground="{StaticResource TextSecondaryBrush}"/>
+                        </Border>
                     </Grid>
                     <ListBox x:Name="CategoriesList" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"
                              Style="{StaticResource NavList}" DisplayMemberPath="DisplayName">
@@ -558,20 +641,27 @@
                 </DockPanel>
             </Border>
 
-            <!-- Channels -->
-            <Border Grid.Column="2" x:Name="ChannelsCard" Style="{StaticResource Card}" Padding="12">
+            <!-- Channel browser -->
+            <Border Grid.Column="2" x:Name="ChannelsCard" Style="{StaticResource Card}" Padding="14,14,14,10">
                 <DockPanel>
-                    <Grid DockPanel.Dock="Top" Margin="2,0,2,8">
+                    <Grid DockPanel.Dock="Top" Margin="1,0,1,10">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                       Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
-                            <TextBlock Text="頻道" Style="{StaticResource SectionTitle}" Margin="8,0,0,0"/>
+                            <Border Style="{StaticResource IconTile}" Width="26" Height="26" CornerRadius="8">
+                                <TextBlock Text="&#xE7F4;" FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                           Foreground="{StaticResource AccentBrush}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="頻道" Style="{StaticResource SectionTitle}" Margin="9,0,0,0"/>
                         </StackPanel>
-                        <TextBlock Text="{Binding Channels.Count}" HorizontalAlignment="Right" VerticalAlignment="Center"
-                                   FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Border Style="{StaticResource CountBadge}">
+                                <TextBlock Text="{Binding Channels.Count}" FontSize="10" FontFamily="Consolas"
+                                           Foreground="{StaticResource TextSecondaryBrush}"/>
+                            </Border>
+                        </StackPanel>
                     </Grid>
 
-                    <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,9">
                         <TextBox Style="{StaticResource DarkTextBox}" Text="{Binding ChannelFilter, UpdateSourceTrigger=PropertyChanged}"
                                  Padding="32,7,10,7"/>
                         <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12"
@@ -592,13 +682,39 @@
                         </TextBlock>
                     </Grid>
 
-                    <ListBox x:Name="ChannelsList" ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}"
-                             Style="{StaticResource NavList}" DisplayMemberPath="DisplayName"
-                             MouseDoubleClick="ChannelsList_MouseDoubleClick">
-                        <ListBox.Resources>
-                            <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}"/>
-                        </ListBox.Resources>
-                    </ListBox>
+                    <Grid>
+                        <ListBox x:Name="ChannelsList" ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}"
+                                 Style="{StaticResource NavList}" DisplayMemberPath="DisplayName"
+                                 MouseDoubleClick="ChannelsList_MouseDoubleClick">
+                            <ListBox.Resources>
+                                <Style TargetType="ScrollBar" BasedOn="{StaticResource ThinScrollBar}"/>
+                            </ListBox.Resources>
+                        </ListBox>
+
+                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18" IsHitTestVisible="False">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Channels.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Border Width="44" Height="44" CornerRadius="22" Background="#0C1A2A"
+                                    BorderBrush="#1B2E47" BorderThickness="1" HorizontalAlignment="Center">
+                                <TextBlock Text="&#xE8FD;" FontFamily="Segoe MDL2 Assets" FontSize="17"
+                                           Foreground="#3D5A78" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="尚無頻道" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                            <TextBlock Text="按「登入」後再按「載入頻道」" FontSize="10.5"
+                                       Foreground="{StaticResource TextMutedBrush}"
+                                       HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Grid>
                 </DockPanel>
             </Border>
 
@@ -611,23 +727,83 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <Grid x:Name="PlayerHeader" Margin="14,12,14,10">
+                    <Grid x:Name="PlayerHeader" Margin="18,14,18,12">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                       Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center"/>
-                            <TextBlock Text="播放器" Style="{StaticResource SectionTitle}" Margin="8,0,0,0"/>
+                            <Button x:Name="PlayerPlayPauseButton" Width="30" Height="30" Cursor="Hand"
+                                    Click="PlayerPlayPauseButton_Click" ToolTip="播放"
+                                    AutomationProperties.Name="播放或暫停"
+                                    Background="#0E2A3A" BorderBrush="#164058" BorderThickness="1">
+                                <Button.Template>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border x:Name="Bd" CornerRadius="9"
+                                                Background="{TemplateBinding Background}"
+                                                BorderBrush="{TemplateBinding BorderBrush}"
+                                                BorderThickness="{TemplateBinding BorderThickness}">
+                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="#12364B"/>
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#1E5A78"/>
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Bd" Property="Opacity" Value="0.75"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Button.Template>
+                                <TextBlock x:Name="PlayerPlayPauseIcon" Text="&#xE768;"
+                                           FontFamily="Segoe MDL2 Assets" FontSize="12"
+                                           Foreground="{StaticResource AccentBrush}"/>
+                            </Button>
+                            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding SelectedChannel.DisplayName, TargetNullValue=尚未選擇頻道, FallbackValue=尚未選擇頻道}"
+                                           FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="220"/>
+                                <TextBlock Text="直播播放" FontSize="10" Foreground="{StaticResource TextMutedBrush}" Margin="0,1,0,0"/>
+                            </StackPanel>
                             <Border Background="#2A1220" BorderBrush="#5A2236" BorderThickness="1"
-                                    CornerRadius="5" Padding="6,1" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="LIVE" FontSize="9" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
+                                    CornerRadius="6" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="5" Height="5" Fill="{StaticResource DangerBrush}"
+                                             VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                    <TextBlock Text="LIVE" FontSize="9" FontWeight="Bold" Foreground="{StaticResource DangerBrush}"/>
+                                </StackPanel>
                             </Border>
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding SelectedChannel.DisplayName, TargetNullValue=尚未選擇頻道, FallbackValue=尚未選擇頻道}"
-                                       VerticalAlignment="Center" FontSize="11"
-                                       Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" MaxWidth="260"/>
+                            <Button Style="{StaticResource IconButton}" Command="{Binding SaveSettingsCommand}"
+                                    Padding="7" Margin="0,0,8,0" ToolTip="儲存設定（身分 / 進階設定）" AutomationProperties.Name="儲存設定">
+                                <TextBlock Text="&#xE74E;" FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                           VerticalAlignment="Center"/>
+                            </Button>
+                            <Button x:Name="CastButton" Style="{StaticResource IconButton}" Padding="7"
+                                    Margin="0,0,8,0" Click="CastButton_Click"
+                                    ToolTip="投放至電視（Chromecast）" AutomationProperties.Name="投放">
+                                <Viewbox Width="17" Height="17">
+                                    <Path Data="{StaticResource CastIcon}"
+                                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                </Viewbox>
+                            </Button>
+                            <Border Background="#0A1422" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                                    CornerRadius="9" Padding="3,2" Margin="0,0,10,0" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="VolumeButton" Style="{StaticResource IconButton}" Padding="5"
+                                            Click="VolumeButton_Click" ToolTip="靜音 / 取消靜音" AutomationProperties.Name="靜音">
+                                        <TextBlock x:Name="VolumeIcon" Text="&#xE995;" FontFamily="Segoe MDL2 Assets"
+                                                   FontSize="13" VerticalAlignment="Center"/>
+                                    </Button>
+                                    <Slider x:Name="VolumeSlider" Style="{StaticResource VolumeSlider}" Margin="4,0,6,0"
+                                            Minimum="0" Maximum="100" Value="80" Width="72"
+                                            ValueChanged="VolumeSlider_ValueChanged" ToolTip="音量"/>
+                                    <TextBlock x:Name="VolumeText" Text="80" Width="20" TextAlignment="Right"
+                                               FontSize="9.5" FontFamily="Consolas" Foreground="{StaticResource TextMutedBrush}"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Border>
                             <Button x:Name="WindowFullscreenButton" Style="{StaticResource IconButton}" Padding="7"
-                                    Margin="6,0,0,0" Click="WindowFullscreenButton_Click"
+                                    Margin="0,0,0,0" Click="WindowFullscreenButton_Click"
                                     ToolTip="視窗全螢幕：頻道畫面填滿這個視窗（Esc 還原）" AutomationProperties.Name="視窗全螢幕">
                                 <TextBlock x:Name="WindowFullscreenButtonIcon" Text="&#xE9A6;"
                                            FontFamily="Segoe MDL2 Assets" FontSize="14" VerticalAlignment="Center"/>
@@ -641,28 +817,95 @@
                     </Grid>
 
                     <!-- Fullscreen shows the video only; Esc / F11 leaves. -->
-                    <Border Grid.Row="1" x:Name="VideoHost" Margin="14,0,14,0" Background="#04070D"
-                            BorderBrush="#16243A" BorderThickness="1" CornerRadius="8"
+                    <Border Grid.Row="1" x:Name="VideoHost" Margin="16,0,16,0" Background="#04070D"
+                            BorderBrush="#16243A" BorderThickness="1" CornerRadius="10"
                             SizeChanged="VideoHost_SizeChanged" MouseLeftButtonDown="VideoHost_MouseLeftButtonDown">
-                        <vlc:VideoView x:Name="VideoView" Background="Black"/>
+                        <Grid>
+                            <vlc:VideoView x:Name="VideoView" Background="Black">
+                                <vlc:VideoView.Style>
+                                    <Style TargetType="vlc:VideoView">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PlayUrl}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding PlayUrl}" Value="">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </vlc:VideoView.Style>
+                            </vlc:VideoView>
+
+                            <Grid IsHitTestVisible="False">
+                                <Grid.Style>
+                                    <Style TargetType="Grid">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PlayUrl}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding PlayUrl}" Value="">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Grid.Style>
+                                <Ellipse Width="420" Height="420" Fill="{StaticResource EmptyGlow}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Border Width="72" Height="72" CornerRadius="36" Background="#0B1929"
+                                            BorderBrush="#1E3552" BorderThickness="1" HorizontalAlignment="Center">
+                                        <TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="26"
+                                                   Foreground="#2E4E70" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Text="尚未選擇頻道" FontSize="14" FontWeight="SemiBold"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               HorizontalAlignment="Center" Margin="0,16,0,0"/>
+                                    <TextBlock Text="從左側頻道列表選擇，或按「載入頻道」" FontSize="11"
+                                               Foreground="{StaticResource TextMutedBrush}"
+                                               HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
                     </Border>
 
-                    <Grid Grid.Row="2" x:Name="PlayerSourceRow" Margin="14,10,14,12">
+                    <Grid Grid.Row="2" x:Name="PlayerSourceRow" Margin="16,12,16,14">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="來源" FontSize="10" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
-                        <TextBlock Grid.Column="1" Text="{Binding PlayUrl, TargetNullValue=—, FallbackValue=—}"
-                                   Margin="8,0,0,0" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+
+                        <Border Background="#0A1422" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                                CornerRadius="6" Padding="8,3" VerticalAlignment="Center">
+                            <TextBlock Text="來源" FontSize="9.5" Foreground="{StaticResource TextMutedBrush}"/>
+                        </Border>
+                        <TextBlock Grid.Column="1" Margin="10,0,10,0" FontSize="10" FontFamily="Consolas"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Text" Value="{Binding PlayUrl}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PlayUrl}" Value="">
+                                            <Setter Property="Text" Value="—"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding PlayUrl}" Value="{x:Null}">
+                                            <Setter Property="Text" Value="—"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Grid.Column="2" Text="LibVLC · LIVE" FontSize="9.5"
+                                   Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
                     </Grid>
                 </Grid>
             </Border>
         </Grid>
 
         <!-- Advanced settings -->
-        <Expander Grid.Row="4" x:Name="SettingsExpander" Margin="20,0,20,8" Background="Transparent"
+        <Expander Grid.Row="3" x:Name="SettingsExpander" Margin="24,0,24,10" Background="Transparent"
                   Foreground="{StaticResource TextSecondaryBrush}" IsExpanded="False">
             <Expander.Header>
                 <StackPanel Orientation="Horizontal">
@@ -670,6 +913,8 @@
                                Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
                     <TextBlock Text="身分 / 進階設定" Margin="8,0,0,0" FontSize="12"
                                Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Text="裝置資訊 · 修改後請儲存並重新登入" Margin="16,0,0,0" FontSize="10"
+                               Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
                 </StackPanel>
             </Expander.Header>
             <Border Style="{StaticResource Card}" Padding="14" Margin="0,8,0,0">
@@ -711,9 +956,12 @@
         </Expander>
 
         <!-- Footer -->
-        <Grid Grid.Row="5" x:Name="FooterRow" Margin="20,0,20,12">
-            <TextBlock Text="UpLive.Win MVP · LibVLC" FontSize="10" Foreground="{StaticResource TextMutedBrush}"/>
-            <TextBlock Text="雙擊頻道播放 · ↑↓ 切換頻道 · F11 全螢幕（Esc 離開）" HorizontalAlignment="Right" FontSize="10"
+        <Grid Grid.Row="4" x:Name="FooterRow" Margin="24,0,24,14">
+            <TextBlock FontSize="10" Foreground="{StaticResource TextMutedBrush}">
+                <Run Text="UpLive.Win" Foreground="#7C90AC"/>
+                <Run Text=" · LibVLC 播放核心"/>
+            </TextBlock>
+            <TextBlock Text="雙擊頻道播放 · ↑↓ 切換頻道 · 雙擊畫面 / F11 全螢幕（Esc 離開）" HorizontalAlignment="Right" FontSize="10"
                        Foreground="{StaticResource TextMutedBrush}"/>
         </Grid>
     </Grid>
